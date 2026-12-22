@@ -243,9 +243,11 @@ export interface CustomerOrderSummary {
   totalCustomerXof: number;
   overallStatus: string;
   overallStatusLabel: string;
+  deliveryConfirmationCode: string | null;
   parcelCount: number;
   createdAt: string;
   items: Array<{
+    cancelled: boolean;
     productName: string;
     variantLabel: string;
     quantity: number;

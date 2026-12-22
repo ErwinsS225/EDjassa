@@ -15,6 +15,7 @@ import {
   refreshStaleOffers,
 } from '../engine.ts';
 import { pushAudit } from '../lib/audit.ts';
+import { toStaffSubOrder } from '../lib/orders.ts';
 import { requireAuth, requirePermission } from '../middleware/auth.ts';
 
 export const systemRouter = express.Router();
@@ -83,6 +84,7 @@ systemRouter.get('/bootstrap', requireAuth, (req, res) => {
     ...state,
     suppliers: enrichedSuppliers,
     offers: enrichedOffers,
+    subOrders: state.subOrders.map(toStaffSubOrder),
     metrics: computeDashboardMetrics(period, state),
     currentUser: req.auth,
   });

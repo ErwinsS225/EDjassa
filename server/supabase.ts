@@ -287,6 +287,8 @@ export async function syncStateToSupabase(state: DatabaseState): Promise<void> {
       rows: state.orders.map((o) => ({
         id: o.id,
         reference: o.reference,
+        customer_account_id: o.customerId ?? null,
+        shipping_rule: o.shippingRule ?? null,
         customer_name: o.customerName,
         customer_phone: o.customerPhone,
         commune: o.commune,
@@ -620,6 +622,8 @@ export async function loadStateFromSupabase(): Promise<DatabaseState | null> {
     orders: (ordRes.data || []).map((o) => ({
       id: o.id,
       reference: o.reference,
+      customerId: o.customer_account_id,
+      shippingRule: o.shipping_rule,
       customerName: o.customer_name,
       customerPhone: o.customer_phone,
       commune: o.commune,

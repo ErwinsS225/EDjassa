@@ -151,6 +151,8 @@ CREATE TABLE IF NOT EXISTS public.couriers (
 CREATE TABLE IF NOT EXISTS public.orders (
   id TEXT PRIMARY KEY,
   reference TEXT NOT NULL UNIQUE,
+  customer_account_id TEXT,
+  shipping_rule TEXT CHECK (shipping_rule IN ('PER_SUBORDER', 'GROUPED_FLAT')),
   customer_name TEXT NOT NULL,
   customer_phone TEXT NOT NULL,
   commune TEXT NOT NULL,
@@ -169,6 +171,7 @@ CREATE TABLE IF NOT EXISTS public.orders (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE INDEX IF NOT EXISTS idx_orders_customer_account ON public.orders(customer_account_id);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON public.orders(overall_status);
 CREATE INDEX IF NOT EXISTS idx_orders_created_at ON public.orders(created_at DESC);
 

@@ -10,13 +10,16 @@ import {
   ArrowRightLeft,
 } from 'lucide-react';
 import {
+  ALLOWED_SUBORDER_TRANSITIONS,
+  ASSIGNABLE_SUBORDER_STATUSES,
+  NOT_DUE_SUBORDER_STATUSES,
   PAYMENT_METHOD_LABELS,
   formatDateTime,
   formatXOF,
   type AttributionCandidate,
   type AttributionMode,
   type PaymentMethod,
-  type SupplierSubOrder,
+  type StaffSubOrder,
 } from '../../shared/types.ts';
 import { api, type BootstrapPayload } from '../lib/api.ts';
 import { Drawer, Modal } from '../components/ModalDrawer.tsx';
@@ -40,15 +43,18 @@ export function OrdersView({
   const [createOpen, setCreateOpen] = useState(false);
 
   // Modale d'attribution / basculement fournisseur
-  const [assignSub, setAssignSub] = useState<SupplierSubOrder | null>(null);
+  const [assignSub, setAssignSub] = useState<StaffSubOrder | null>(null);
   const [candidates, setCandidates] = useState<AttributionCandidate[]>([]);
   const [loadingCandidates, setLoadingCandidates] = useState(false);
   const [assignMode, setAssignMode] = useState<AttributionMode>(data.settings.defaultAttributionMode);
 
   // Modale livraison avec code 4 chiffres
-  const [deliverSub, setDeliverSub] = useState<SupplierSubOrder | null>(null);
+  const [deliverSub, setDeliverSub] = useState<StaffSubOrder | null>(null);
   const [deliveryCode, setDeliveryCode] = useState('');
   const [courierId, setCourierId] = useState('');
+
+  // Code de remise à dicter au client (affiché une seule fois)
+  const [issuedCode, setIssuedCode] = useState<{ reference: string; code: string } | null>(null);
 
   // WhatsApp assisté
   const [waCtx, setWaCtx] = useState<{
@@ -107,7 +113,7 @@ export function OrdersView({
   const selectedSubs = selectedOrder ? data.subOrders.filter((s) => s.orderId === selectedOrder.id) : [];
   const selectedPayment = selectedOrder ? data.payments.find((p) => p.orderId === selectedOrder.id) : null;
 
-  const openAttribution = async (sub: SupplierSubOrder) => {
+  const openAttribution = async (sub: StaffSubOrder) => {
     setAssignSub(sub);
     setLoadingCandidates(true);
     try {
@@ -133,7 +139,7 @@ export function OrdersView({
   };
 
   const handleTransition = async (
-    sub: SupplierSubOrder,
+    sub: StaffSubOrder,
     toStatus: string,
     extra: Record<string, unknown> = {}
   ) => {
@@ -148,13 +154,25 @@ export function OrdersView({
     }
   };
 
+  const handleReissueCode = async (order: { id: string; reference: string }) => {
+    if (!window.confirm(`Émettre un nouveau code pour ${order.reference} ? L’ancien code du client ne marchera plus.`)) return;
+    try {
+      const res = await api.reissueDeliveryCode(order.id);
+      setIssuedCode({ reference: order.reference, code: res.deliveryConfirmationCode });
+      onRefresh();
+    } catch (err) {
+      notify('error', (err as Error).message);
+    }
+  };
+
   const handleCreateOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const created = (await api.createOrder(orderForm)) as { order: { id: string; reference: string } };
+      const created = await api.createOrder(orderForm);
       notify('success', `Commande ${created.order.reference} créée et fractionnée par ligne produit.`);
       setCreateOpen(false);
       setSelectedOrderId(created.order.id);
+      setIssuedCode({ reference: created.order.reference, code: created.deliveryConfirmationCode });
       setOrderForm({
         customerName: '',
         customerPhone: '+225 ',
@@ -338,6 +356,18 @@ export function OrdersView({
                   </strong>{' '}
                   ({selectedPayment?.status || 'PENDING'})
                 </p>
+                {selectedOrder.refundedXof > 0 && (
+                  <p className="font-mono font-tabular text-red-700">Remboursé : {formatXOF(selectedOrder.refundedXof)}</p>
+                )}
+                {selectedSubs.some((s) => !s.deliveredAt && !NOT_DUE_SUBORDER_STATUSES.includes(s.status)) && (
+                  <button
+                    type="button"
+                    onClick={() => handleReissueCode(selectedOrder)}
+                    className="font-medium text-teal-700 underline underline-offset-2 hover:text-teal-800"
+                  >
+                    Le client a perdu son code de remise
+                  </button>
+                )}
               </div>
             </div>
 
@@ -393,13 +423,12 @@ export function OrdersView({
                         )}
                         {courier && (
                           <p className="text-slate-600">
-                            Livreur assigné : {courier.name} ({courier.phone}) · Code remise :{' '}
-                            <strong className="font-mono">{sub.deliveryConfirmationCode}</strong>
+                            Livreur assigné : {courier.name} ({courier.phone})
                           </p>
                         )}
                       </div>
 
-                      {!sub.settlementId && !['DELIVERED', 'PAYMENT_PENDING', 'PAYMENT_CONFIRMED', 'COMPLETED', 'CANCELLED'].includes(sub.status) && (
+                      {!sub.settlementId && ASSIGNABLE_SUBORDER_STATUSES.includes(sub.status) && (
                         <button
                           type="button"
                           onClick={() => openAttribution(sub)}
@@ -496,7 +525,18 @@ export function OrdersView({
                         </button>
                       )}
 
-                      {(sub.status === 'PICKED_UP' || sub.status === 'IN_TRANSIT') && (
+                      {sub.status === 'PICKED_UP' && (
+                        <button
+                          type="button"
+                          onClick={() => handleTransition(sub, 'IN_TRANSIT', { note: 'Colis parti en livraison.' })}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-900 text-white text-xs font-medium hover:bg-slate-800"
+                        >
+                          <Truck className="w-3.5 h-3.5" />
+                          Départ en livraison
+                        </button>
+                      )}
+
+                      {sub.status === 'IN_TRANSIT' && (
                         <button
                           type="button"
                           onClick={() => {
@@ -508,6 +548,41 @@ export function OrdersView({
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           Confirmer livraison (code)
+                        </button>
+                      )}
+
+                      {ALLOWED_SUBORDER_TRANSITIONS[sub.status].includes('RETURN_REQUESTED') && (
+                        <button
+                          type="button"
+                          onClick={() => handleTransition(sub, 'RETURN_REQUESTED', { note: 'Colis refusé ou retour demandé par le client.' })}
+                          className="px-3 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-800 hover:bg-slate-50"
+                        >
+                          Refus / retour client
+                        </button>
+                      )}
+
+                      {sub.status === 'RETURN_REQUESTED' && (
+                        <button
+                          type="button"
+                          onClick={() => handleTransition(sub, 'RETURNED', { note: 'Colis retourné et contrôlé.' })}
+                          className="px-3 py-1.5 rounded-md bg-slate-900 text-white text-xs font-medium hover:bg-slate-800"
+                        >
+                          Retour reçu
+                        </button>
+                      )}
+
+                      {ASSIGNABLE_SUBORDER_STATUSES.includes(sub.status) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm(`Annuler ${sub.reference} (${sub.productNameSnapshot}) ? Le montant dû par le client sera réduit.`)) {
+                              handleTransition(sub, 'CANCELLED', { note: 'Ligne annulée.' });
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-red-200 text-red-700 text-xs font-medium hover:bg-red-50"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          Annuler la ligne
                         </button>
                       )}
 
@@ -621,6 +696,25 @@ export function OrdersView({
         </div>
       </Modal>
 
+      {/* CODE DE REMISE À DICTER AU CLIENT */}
+      <Modal
+        open={!!issuedCode}
+        onClose={() => setIssuedCode(null)}
+        title={`Code de remise — ${issuedCode?.reference || ''}`}
+        subtitle="Dictez-le au client maintenant : il ne sera plus affiché ensuite. Ne le donnez pas au livreur."
+      >
+        <p className="text-center font-mono text-3xl font-semibold tracking-widest text-slate-900 py-4">{issuedCode?.code}</p>
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => setIssuedCode(null)}
+            className="px-4 py-2 rounded-md bg-teal-700 text-white text-xs font-medium hover:bg-teal-800"
+          >
+            Code transmis au client
+          </button>
+        </div>
+      </Modal>
+
       {/* MODALE LIVRAISON AVEC CODE DE CONFIRMATION */}
       <Modal
         open={!!deliverSub}
@@ -635,14 +729,14 @@ export function OrdersView({
               handleTransition(deliverSub, 'DELIVERED', {
                 courierId,
                 deliveryConfirmationCode: deliveryCode,
-                note: `Remise confirmée avec code ${deliveryCode}.`,
+                note: 'Remise confirmée avec le code du client.',
               });
             }}
             className="space-y-4"
           >
             <p className="text-xs text-slate-600">
-              Code attendu pour cette démonstration :{' '}
-              <strong className="font-mono text-slate-900">{deliverSub.deliveryConfirmationCode}</strong>
+              Le client a reçu ce code avec sa commande et le retrouve dans son compte. S’il l’a perdu, émettez-en un
+              nouveau depuis la fiche commande.
             </p>
             <label className="block text-xs font-medium text-slate-700">
               Livreur ayant remis le colis
@@ -663,7 +757,8 @@ export function OrdersView({
                 type="text"
                 value={deliveryCode}
                 onChange={(e) => setDeliveryCode(e.target.value)}
-                placeholder="Ex: 4821"
+                placeholder="4 chiffres"
+                inputMode="numeric"
                 className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
               />
             </label>

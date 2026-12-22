@@ -2,10 +2,11 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { z } from 'zod';
-import { ORDER_STATUS_LABELS, type OrderStatus, type PaymentMethod } from '../../shared/types.ts';
+import { NOT_DUE_SUBORDER_STATUSES, ORDER_STATUS_LABELS, type OrderStatus, type PaymentMethod } from '../../shared/types.ts';
 import { generateId, loadState, withTransaction } from '../store.ts';
 import { availableToSell, isOfferStale, recomputeOrderOverallStatus } from '../engine.ts';
 import { pushAudit } from '../lib/audit.ts';
+import { generateDeliveryCode, isOrderOwnedBy } from '../lib/orders.ts';
 import { checkRateLimit } from '../middleware/auth.ts';
 import {
   changeCustomerPassword,
@@ -507,11 +508,11 @@ storefrontRouter.get('/account/orders', (req, res) => {
   }
 
   const state = loadState();
-  const marker = `Compte : ${customer.email}`;
   const orders = state.orders
-    .filter((o) => (o.notes || '').includes(marker))
+    .filter((o) => isOrderOwnedBy(o, customer))
     .map((o) => {
       const subs = state.subOrders.filter((s) => s.orderId === o.id);
+      const awaited = subs.find((s) => !s.deliveredAt && !NOT_DUE_SUBORDER_STATUSES.includes(s.status));
       return {
         reference: o.reference,
         commune: o.commune,
@@ -520,9 +521,12 @@ storefrontRouter.get('/account/orders', (req, res) => {
         totalCustomerXof: o.totalCustomerXof,
         overallStatus: o.overallStatus,
         overallStatusLabel: ORDER_STATUS_LABELS[o.overallStatus],
+        // Le client est seul à connaître ce code ; il le donne au livreur à la remise
+        deliveryConfirmationCode: awaited?.deliveryConfirmationCode ?? null,
         parcelCount: subs.length,
         createdAt: o.createdAt,
         items: o.items.map((i) => ({
+          cancelled: subs.some((s) => s.orderItemId === i.id && s.status === 'CANCELLED'),
           productName: i.productNameSnapshot,
           variantLabel: i.variantLabel,
           quantity: i.quantity,
@@ -668,8 +672,7 @@ function buildCustomerNotifications(
     read: boolean;
   }> = [];
 
-  const marker = `Compte : ${customer.email}`;
-  const orders = state.orders.filter((o) => (o.notes || '').includes(marker));
+  const orders = state.orders.filter((o) => isOrderOwnedBy(o, customer));
 
   for (const order of orders) {
     const id = `ord-${order.reference}-${order.overallStatus}`;
@@ -957,7 +960,7 @@ storefrontRouter.post('/orders', async (req, res) => {
         .join(' | ');
 
       const orderId = generateId('ord');
-      const confirmationCode = String(1000 + Math.floor(Math.random() * 8999));
+      const confirmationCode = generateDeliveryCode();
 
       // Règle d'or : aucune réservation ni transmission automatique avant confirmation fournisseur
       const subOrders = items.map((item, idx) => ({
@@ -1005,6 +1008,8 @@ storefrontRouter.post('/orders', async (req, res) => {
       const order = {
         id: orderId,
         reference: ref,
+        customerId: customer.id,
+        shippingRule: feeRule,
         customerName: d.customerName,
         customerPhone: normalizedPhone,
         commune: zone.commune,

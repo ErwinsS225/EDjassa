@@ -262,11 +262,20 @@ export function CustomerAccountView({
                           {item.productName} ({item.variantLabel}) × {item.quantity}
                         </span>
                         <span className="font-mono font-tabular shrink-0 text-slate-900 dark:text-neutral-100">
-                          {formatXOF(item.lineTotalXof)}
+                          {item.cancelled ? 'Annulé' : formatXOF(item.lineTotalXof)}
                         </span>
                       </div>
                     ))}
                   </div>
+
+                  {order.deliveryConfirmationCode && (
+                    <p className="text-xs text-slate-600 dark:text-neutral-300">
+                      Code à donner au livreur à la remise du colis :{' '}
+                      <strong className="font-mono text-sm text-slate-900 dark:text-neutral-100">
+                        {order.deliveryConfirmationCode}
+                      </strong>
+                    </p>
+                  )}
 
                   <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                     <span className="text-slate-500 dark:text-neutral-400">

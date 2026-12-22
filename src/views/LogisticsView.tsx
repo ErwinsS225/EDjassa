@@ -122,14 +122,13 @@ export function LogisticsView({
                   <th className="text-left px-4 py-3">Collecte (Fournisseur)</th>
                   <th className="text-left px-4 py-3">Destination (Client)</th>
                   <th className="text-left px-4 py-3">Statut</th>
-                  <th className="text-left px-4 py-3">Code remise</th>
                   <th className="text-right px-5 py-3">Livreur</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {activeRuns.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-5 py-10 text-center text-sm text-slate-500">
+                    <td colSpan={5} className="px-5 py-10 text-center text-sm text-slate-500">
                       Aucune course en préparation ou en transit actuellement.
                     </td>
                   </tr>
@@ -153,7 +152,6 @@ export function LogisticsView({
                           <p className="text-slate-500">{order?.addressLandmark}</p>
                         </td>
                         <td className="px-4 py-3.5"><OrderStatusText status={sub.status} /></td>
-                        <td className="px-4 py-3.5 font-mono font-semibold text-slate-900">{sub.deliveryConfirmationCode}</td>
                         <td className="px-5 py-3.5 text-right whitespace-nowrap">
                           {courier ? (
                             <span className="text-xs font-medium text-slate-800">{courier.name}</span>

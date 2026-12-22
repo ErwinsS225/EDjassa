@@ -1,4 +1,5 @@
 import {
+  NOT_DUE_SUBORDER_STATUSES,
   formatXOF,
   type AttributionCandidate,
   type DashboardMetrics,
@@ -363,15 +364,19 @@ export function recomputeOrderOverallStatus(orderId: string, state: DatabaseStat
   const subs = state.subOrders.filter((s) => s.orderId === orderId);
   if (subs.length === 0) return;
 
-  const statuses = subs.map((s) => s.status);
-  if (statuses.every((s) => s === 'CANCELLED')) {
-    order.overallStatus = 'CANCELLED';
+  // Les lignes annulées, retournées ou remboursées ne pèsent plus sur l'avancement des autres
+  const all = subs.map((s) => s.status);
+  const statuses = all.filter((s) => !NOT_DUE_SUBORDER_STATUSES.includes(s));
+  if (statuses.length === 0) {
+    order.overallStatus = all.includes('RETURNED') ? 'RETURNED' : all.includes('REFUNDED') ? 'REFUNDED' : 'CANCELLED';
   } else if (statuses.every((s) => s === 'COMPLETED')) {
     order.overallStatus = 'COMPLETED';
   } else if (statuses.some((s) => s === 'SUPPLIER_REJECTED')) {
     order.overallStatus = 'SUPPLIER_REJECTED';
   } else if (statuses.some((s) => s === 'DISPUTED')) {
     order.overallStatus = 'DISPUTED';
+  } else if (statuses.some((s) => s === 'RETURN_REQUESTED')) {
+    order.overallStatus = 'RETURN_REQUESTED';
   } else if (statuses.every((s) => ['DELIVERED', 'PAYMENT_PENDING', 'PAYMENT_CONFIRMED', 'COMPLETED'].includes(s))) {
     const pay = state.payments.find((p) => p.orderId === orderId);
     if (pay && (pay.status === 'COLLECTED' || pay.status === 'REMITTED')) {

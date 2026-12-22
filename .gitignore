@@ -6,3 +6,8 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Comptes clients et back-office (données personnelles, mots de passe hachés) : jamais dans Git
+data/customers.json
+data/auth.json
+data/newsletter.json

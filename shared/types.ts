@@ -266,6 +266,9 @@ export interface SupplierSubOrder {
   updatedAt: string;
 }
 
+/** Sous-commande vue par le back-office : le code de remise n'appartient qu'au client. */
+export type StaffSubOrder = Omit<SupplierSubOrder, 'deliveryConfirmationCode'>;
+
 export interface PaymentRecord {
   id: string;
   orderId: string;
@@ -289,6 +292,10 @@ export interface PaymentRecord {
 export interface Order {
   id: string;
   reference: string;
+  // Compte client propriétaire (null : commande saisie au back-office ; absent : commande antérieure au champ)
+  customerId?: string | null;
+  // Règle de livraison appliquée à la création (figée : les paramètres peuvent changer ensuite)
+  shippingRule?: 'PER_SUBORDER' | 'GROUPED_FLAT' | null;
   customerName: string;
   customerPhone: string;
   commune: string;
@@ -605,6 +612,23 @@ export const ATTRIBUTION_MODE_LABELS: Record<AttributionMode, string> = {
   PRIORITY: 'Par priorité',
   AUTO_SCORE: 'Score multi-critères',
 };
+
+/** Statuts où le colis est encore chez le fournisseur : seuls ceux-ci permettent une (ré)attribution. */
+export const ASSIGNABLE_SUBORDER_STATUSES: OrderStatus[] = [
+  'PENDING',
+  'AWAITING_CUSTOMER_CONFIRMATION',
+  'AWAITING_SUPPLIER_CONFIRMATION',
+  'SUPPLIER_CONFIRMED',
+  'SUPPLIER_REJECTED',
+  'PREPARING',
+  'READY_FOR_PICKUP',
+];
+
+/** Lignes que le client ne doit plus : elles sortent du montant attendu. */
+export const NOT_DUE_SUBORDER_STATUSES: OrderStatus[] = ['CANCELLED', 'RETURNED', 'REFUNDED'];
+
+/** Statuts depuis lesquels une ligne peut être remboursée (voir ALLOWED_SUBORDER_TRANSITIONS). */
+export const REFUNDABLE_SUBORDER_STATUSES: OrderStatus[] = ['PAYMENT_CONFIRMED', 'RETURNED', 'DISPUTED'];
 
 export const ALLOWED_SUBORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   PENDING: ['AWAITING_SUPPLIER_CONFIRMATION', 'CANCELLED'],

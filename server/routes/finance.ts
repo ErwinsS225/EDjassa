@@ -1,9 +1,10 @@
 import express from 'express';
 import { z } from 'zod';
-import type { PaymentMethod } from '../../shared/types.ts';
+import { REFUNDABLE_SUBORDER_STATUSES, type PaymentMethod } from '../../shared/types.ts';
 import { generateId, loadState, withTransaction } from '../store.ts';
 import { recomputeOrderOverallStatus } from '../engine.ts';
 import { escapeCsvCell, pushAudit } from '../lib/audit.ts';
+import { refreshPayment, refundableAmount, releaseSubOrderFromDue } from '../lib/orders.ts';
 import { requirePermission } from '../middleware/auth.ts';
 
 export const financeRouter = express.Router();
@@ -25,6 +26,13 @@ financeRouter.post('/payments/:id/collect', requirePermission('finance'), async 
     const payment = await withTransaction((state) => {
       const pay = state.payments.find((p) => p.id === req.params.id);
       if (!pay) throw Object.assign(new Error('Paiement introuvable.'), { status: 404 });
+      const order = state.orders.find((o) => o.id === pay.orderId);
+      if (!order) throw Object.assign(new Error('Commande introuvable.'), { status: 404 });
+      if (pay.expectedAmountXof === 0) {
+        throw Object.assign(new Error('Plus rien à encaisser : la commande est annulée, retournée ou remboursée.'), {
+          status: 409,
+        });
+      }
       if (pay.status === 'REMITTED') {
         throw Object.assign(
           new Error('Protection anti-doublon : cet encaissement est déjà reversé et verrouillé.'),
@@ -35,23 +43,23 @@ financeRouter.post('/payments/:id/collect', requirePermission('finance'), async 
       const prevStatus = pay.status;
       const newAmount = Math.round(parsed.data.collectedAmountXof);
       const delta = newAmount - pay.collectedAmountXof;
+      if (newAmount < order.refundedXof) {
+        throw Object.assign(new Error('Le montant encaissé ne peut pas être inférieur au montant déjà remboursé.'), {
+          status: 400,
+        });
+      }
 
       pay.collectedAmountXof = newAmount;
-      pay.varianceXof = newAmount - pay.expectedAmountXof;
       pay.collectorName = parsed.data.collectorName.trim();
       pay.reference = parsed.data.reference.trim();
       pay.collectedAt = pay.collectedAt || now;
       pay.verifiedBy = req.auth!.displayName;
       pay.note = parsed.data.note.trim() || pay.note;
-      pay.status =
-        newAmount === 0
-          ? 'PENDING'
-          : newAmount < pay.expectedAmountXof
-            ? 'PARTIAL'
-            : parsed.data.markRemitted
-              ? 'REMITTED'
-              : 'COLLECTED';
-      if (pay.status === 'REMITTED') pay.remittedAt = now;
+      refreshPayment(pay, order);
+      if (pay.status === 'COLLECTED' && parsed.data.markRemitted) {
+        pay.status = 'REMITTED';
+        pay.remittedAt = now;
+      }
 
       if (delta > 0) {
         state.ledger.unshift({
@@ -117,6 +125,104 @@ financeRouter.post('/payments/:id/collect', requirePermission('finance'), async 
       return pay;
     });
     res.json(payment);
+  } catch (err: unknown) {
+    const e = err as { status?: number; message?: string };
+    res.status(e.status || 500).json({ error: e.message || 'Erreur serveur' });
+  }
+});
+
+// Sans subOrderId : rend un trop-perçu (ligne annulée après paiement, reliquat d'un remboursement partiel).
+financeRouter.post('/payments/:id/refund', requirePermission('finance'), async (req, res) => {
+  const schema = z.object({
+    subOrderId: z.string().min(1).nullable().optional().default(null),
+    amountXof: z.coerce.number().int().min(1),
+    reference: z.string().trim().min(2).max(80),
+    note: z.string().trim().min(3).max(240),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Remboursement invalide : montant, référence et motif sont obligatoires.' });
+    return;
+  }
+  try {
+    const payment = await withTransaction((state) => {
+      const d = parsed.data;
+      const actor = { name: req.auth!.displayName, role: req.auth!.effectiveRole };
+      const pay = state.payments.find((p) => p.id === req.params.id);
+      if (!pay) throw Object.assign(new Error('Paiement introuvable.'), { status: 404 });
+      const order = state.orders.find((o) => o.id === pay.orderId);
+      if (!order) throw Object.assign(new Error('Commande introuvable.'), { status: 404 });
+      if (
+        state.ledger.some((l) => l.entryType === 'REFUND' && l.orderId === order.id && l.reference === d.reference)
+      ) {
+        throw Object.assign(new Error(`Remboursement déjà enregistré avec la référence ${d.reference}.`), {
+          status: 409,
+        });
+      }
+
+      const now = new Date().toISOString();
+      const prevStatus = pay.status;
+
+      if (d.subOrderId) {
+        const sub = state.subOrders.find((s) => s.id === d.subOrderId && s.orderId === order.id);
+        if (!sub) throw Object.assign(new Error('Sous-commande introuvable sur cette commande.'), { status: 404 });
+        if (!REFUNDABLE_SUBORDER_STATUSES.includes(sub.status)) {
+          throw Object.assign(new Error(`${sub.reference} n'est pas remboursable à ce stade.`), { status: 409 });
+        }
+        releaseSubOrderFromDue(sub, 'REFUNDED', state);
+        sub.history.push({
+          id: generateId('h'),
+          fromStatus: sub.status,
+          toStatus: 'REFUNDED',
+          actor: actor.name,
+          role: actor.role,
+          note: `Remboursement de ${d.amountXof} FCFA (réf. ${d.reference}) : ${d.note}`,
+          createdAt: now,
+        });
+        sub.status = 'REFUNDED';
+        sub.updatedAt = now;
+      }
+
+      const max = refundableAmount(pay, order);
+      if (d.amountXof > max) {
+        throw Object.assign(
+          new Error(
+            max === 0
+              ? 'Rien à rembourser : aucun montant encaissé ne dépasse ce que le client doit.'
+              : `Montant trop élevé : ${max} FCFA remboursables au maximum.`
+          ),
+          { status: 400 }
+        );
+      }
+
+      order.refundedXof += d.amountXof;
+      refreshPayment(pay, order);
+      state.ledger.unshift({
+        id: generateId('led'),
+        direction: 'OUTFLOW',
+        entryType: 'REFUND',
+        amountXof: d.amountXof,
+        reference: d.reference,
+        orderId: order.id,
+        supplierId: null,
+        description: `Remboursement client ${order.reference} : ${d.note}`,
+        actor: actor.name,
+        createdAt: now,
+      });
+      recomputeOrderOverallStatus(order.id, state);
+      pushAudit(
+        state,
+        'PAYMENT_REFUNDED',
+        'PAYMENT',
+        pay.id,
+        `Remboursement ${order.reference} : ${d.amountXof} FCFA (réf. ${d.reference}).`,
+        prevStatus,
+        pay.status,
+        actor
+      );
+      return pay;
+    });
+    res.status(201).json(payment);
   } catch (err: unknown) {
     const e = err as { status?: number; message?: string };
     res.status(e.status || 500).json({ error: e.message || 'Erreur serveur' });

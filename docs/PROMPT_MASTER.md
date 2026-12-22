@@ -5,7 +5,7 @@
 Agis comme une équipe senior composée de :
 
 - Architecte logiciel spécialisé dans les marketplaces multi-fournisseurs.
-- Développeur Full-Stack senior React, TypeScript et Golang.
+- Développeur Full-Stack senior React, TypeScript et Node.js/Express.
 - Expert Supabase et PostgreSQL.
 - Expert UX/UI spécialisé dans les interfaces SaaS premium.
 - Expert en systèmes de dropshipping et de gestion des commandes.
@@ -144,7 +144,7 @@ Utiliser l'architecture suivante :
 - Animations fluides avec une bibliothèque compatible avec le projet existant, comme Motion.
 
 ### Backend
-- Golang exclusivement pour la logique métier et les API.
+- Node.js / Express en TypeScript (dossier `server/`) exclusivement pour la logique métier et les API.
 - Architecture modulaire.
 - API REST documentée.
 - Validation serveur systématique.
@@ -152,7 +152,7 @@ Utiliser l'architecture suivante :
 - Authentification et autorisation sécurisées.
 - Traitement transactionnel des opérations financières et commerciales.
 
-Ne pas introduire Node.js ou Express comme backend métier.
+Ne pas introduire de second backend dans un autre langage.
 
 ### Base de données et infrastructure
 - Supabase PostgreSQL.
@@ -163,7 +163,7 @@ Ne pas introduire Node.js ou Express comme backend métier.
 - Indexation et contraintes relationnelles.
 - Journalisation et traçabilité.
 
-Le backend Golang doit être le seul responsable de l'application des règles métier sensibles.
+Le backend Express doit être le seul responsable de l'application des règles métier sensibles.
 
 Ne jamais exposer la clé Supabase Service Role dans le frontend.
 
@@ -1458,7 +1458,7 @@ Ajouter les snapshots de commande pour préserver les informations commerciales 
 
 ---
 
-# 20. ARCHITECTURE DU BACKEND GOLANG
+# 20. ARCHITECTURE DU BACKEND EXPRESS
 
 Organiser le backend de manière modulaire.
 
@@ -1717,7 +1717,7 @@ Présenter les écarts entre l'existant et l'architecture cible.
 Mettre en place :
 
 - Architecture frontend.
-- Backend Golang.
+- Backend Express.
 - Connexion Supabase.
 - Authentification.
 - Rôles.

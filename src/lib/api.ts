@@ -4,6 +4,7 @@ import type {
   DatabaseState,
   DuplicateMatch,
   RoleCode,
+  StaffSubOrder,
   Supplier,
   SupplierOffer,
 } from '../../shared/types.ts';
@@ -44,7 +45,8 @@ export interface EnrichedOffer extends SupplierOffer {
   isStale: boolean;
 }
 
-export interface BootstrapPayload extends Omit<DatabaseState, 'suppliers' | 'offers'> {
+export interface BootstrapPayload extends Omit<DatabaseState, 'suppliers' | 'offers' | 'subOrders'> {
+  subOrders: StaffSubOrder[];
   suppliers: EnrichedSupplier[];
   offers: EnrichedOffer[];
   metrics: DashboardMetrics;
@@ -144,7 +146,9 @@ export const api = {
     request(`/api/v1/offers/${offerId}/check-stock`, { method: 'POST', body: JSON.stringify(payload) }),
 
   createOrder: (payload: Record<string, unknown>) =>
-    request('/api/v1/orders', { method: 'POST', body: JSON.stringify(payload) }),
+    request<{ order: { id: string; reference: string }; deliveryConfirmationCode: string }>('/api/v1/orders', { method: 'POST', body: JSON.stringify(payload) }),
+  reissueDeliveryCode: (orderId: string) =>
+    request<{ deliveryConfirmationCode: string }>(`/api/v1/orders/${orderId}/delivery-code`, { method: 'POST' }),
   getCandidates: (subOrderId: string) =>
     request<{ candidates: AttributionCandidate[] }>(`/api/v1/suborders/${subOrderId}/candidates`),
   assignSubOrder: (subOrderId: string, payload: { offerId: string; mode: string; reason?: string }) =>
@@ -167,6 +171,10 @@ export const api = {
 
   collectPayment: (id: string, payload: Record<string, unknown>) =>
     request(`/api/v1/payments/${id}/collect`, { method: 'POST', body: JSON.stringify(payload) }),
+  refundPayment: (
+    id: string,
+    payload: { subOrderId: string | null; amountXof: number; reference: string; note: string }
+  ) => request(`/api/v1/payments/${id}/refund`, { method: 'POST', body: JSON.stringify(payload) }),
   createSettlement: (payload: Record<string, unknown>) =>
     request('/api/v1/settlements', { method: 'POST', body: JSON.stringify(payload) }),
   createExpense: (payload: Record<string, unknown>) =>

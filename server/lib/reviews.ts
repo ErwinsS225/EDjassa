@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { generateId, loadState } from '../store.ts';
+import { isOrderOwnedBy } from './orders.ts';
 
 const REVIEWS_FILE = path.resolve('data', 'reviews.json');
 
@@ -89,13 +90,12 @@ export function getAllProductReviewSummaries(): Map<string, { averageRating: num
   return result;
 }
 
-export function hasCustomerPurchasedProduct(customerEmail: string, productId: string): boolean {
+export function hasCustomerPurchasedProduct(customer: { id: string; email: string }, productId: string): boolean {
   const state = loadState();
-  const marker = `Compte : ${customerEmail}`;
   return state.orders.some(
     (order) =>
       order.overallStatus !== 'CANCELLED' &&
-      (order.notes || '').includes(marker) &&
+      isOrderOwnedBy(order, customer) &&
       order.items.some((item) => item.productId === productId)
   );
 }
@@ -141,7 +141,7 @@ export function upsertCustomerReview(input: {
 }): { updated: boolean; payload: ReturnType<typeof getProductReviewsPayload> } {
   const all = readAllReviews();
   const now = new Date().toISOString();
-  const verifiedPurchase = hasCustomerPurchasedProduct(input.customerEmail, input.productId);
+  const verifiedPurchase = hasCustomerPurchasedProduct({ id: input.customerId, email: input.customerEmail }, input.productId);
   const authorDisplayName = formatAuthorDisplayName(input.customerFullName);
 
   const existingIdx = all.findIndex(

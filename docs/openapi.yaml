@@ -187,6 +187,14 @@ paths:
       responses:
         '201':
           description: Commande et sous-commandes créées
+  /orders/{id}/delivery-code:
+    post:
+      summary: Émission d'un nouveau code de remise client, tracée à l'audit (droit orders)
+      responses:
+        '200':
+          description: Nouveau code, montré une seule fois
+        '409':
+          description: Aucun colis en attente de livraison
   /suborders/{id}/candidates:
     get:
       summary: Classement des fournisseurs éligibles pour une sous-commande
@@ -235,6 +243,16 @@ paths:
       responses:
         '200':
           description: Paiement mis à jour
+  /payments/{id}/refund:
+    post:
+      summary: Remboursement client d'une ligne ou d'un trop-perçu, inscrit au grand livre (droit finance)
+      responses:
+        '201':
+          description: Remboursement enregistré
+        '400':
+          description: Montant supérieur au montant remboursable
+        '409':
+          description: Référence déjà utilisée ou ligne non remboursable
   /settlements:
     post:
       summary: Validation d'un règlement fournisseur anti-doublon (droit finance)

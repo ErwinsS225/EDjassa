@@ -4,6 +4,8 @@
 > Date d'audit : 22 décembre 2026  
 > Base analysée : dépôt actuel BabiSource (back-office dropshipping Côte d'Ivoire)
 
+> **Décision ultérieure :** Express (`server/`) est le seul backend. Le module `/backend-go/` a été supprimé ; les mentions de Go ci-dessous sont historiques.
+
 ---
 
 ## 1. Stack réellement utilisée vs architecture cible

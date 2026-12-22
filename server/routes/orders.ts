@@ -1,13 +1,46 @@
 import express from 'express';
 import { z } from 'zod';
 import type { OrderStatus, PaymentMethod } from '../../shared/types.ts';
-import { ALLOWED_SUBORDER_TRANSITIONS } from '../../shared/types.ts';
+import {
+  ALLOWED_SUBORDER_TRANSITIONS,
+  ASSIGNABLE_SUBORDER_STATUSES,
+  NOT_DUE_SUBORDER_STATUSES,
+  ORDER_STATUS_LABELS,
+} from '../../shared/types.ts';
 import { generateId, loadState, withTransaction } from '../store.ts';
 import { buildWhatsAppTemplate, rankSupplierCandidates, recomputeOrderOverallStatus } from '../engine.ts';
 import { pushAudit } from '../lib/audit.ts';
+import { generateDeliveryCode, releaseSubOrderFromDue, toStaffSubOrder } from '../lib/orders.ts';
 import { requireAuth, requirePermission } from '../middleware/auth.ts';
 
 export const ordersRouter = express.Router();
+
+// Un code à 4 chiffres se devine en quelques milliers d'essais : 5 erreurs bloquent la commande 15 min.
+const MAX_CODE_FAILURES = 5;
+const CODE_LOCK_MS = 15 * 60 * 1000;
+const codeFailures = new Map<string, { count: number; lastAt: number }>();
+
+function checkDeliveryCode(orderId: string, expected: string, given: string | undefined): void {
+  if (!given?.trim()) {
+    throw Object.assign(new Error('Code de confirmation du client obligatoire pour valider la livraison.'), {
+      status: 400,
+    });
+  }
+  const seen = codeFailures.get(orderId);
+  const active = seen && Date.now() - seen.lastAt < CODE_LOCK_MS ? seen.count : 0;
+  if (active >= MAX_CODE_FAILURES) {
+    throw Object.assign(new Error('Trop de codes erronés sur cette commande. Réessayez dans 15 minutes.'), {
+      status: 429,
+    });
+  }
+  if (given.trim() !== expected) {
+    codeFailures.set(orderId, { count: active + 1, lastAt: Date.now() });
+    throw Object.assign(new Error('Code de confirmation incorrect. Demandez au client le code reçu avec sa commande.'), {
+      status: 400,
+    });
+  }
+  codeFailures.delete(orderId);
+}
 
 ordersRouter.post('/orders', requirePermission('orders'), async (req, res) => {
   const schema = z.object({
@@ -65,6 +98,7 @@ ordersRouter.post('/orders', requirePermission('orders'), async (req, res) => {
         feeRule === 'PER_SUBORDER' ? Math.round(baseCourierCost * items.length * 0.85) : baseCourierCost;
       const totalCustomerXof = subtotalXof + deliveryFeeChargedXof;
       const orderId = generateId('ord');
+      const confirmationCode = generateDeliveryCode();
 
       const mode = d.autoAssignMode || state.settings.defaultAttributionMode;
       const subOrders = items.map((item, idx) => {
@@ -91,7 +125,7 @@ ordersRouter.post('/orders', requirePermission('orders'), async (req, res) => {
           rejectedSupplierIds: [],
           courierId: null,
           pickupFeeAllocatedXof: Math.round(logisticsCostBorneXof / items.length),
-          deliveryConfirmationCode: String(1000 + Math.floor(Math.random() * 8999)),
+          deliveryConfirmationCode: confirmationCode,
           deliveredAt: null,
           settlementId: null,
           whatsappLastSentAt: null,
@@ -143,6 +177,8 @@ ordersRouter.post('/orders', requirePermission('orders'), async (req, res) => {
       const order = {
         id: orderId,
         reference: ref,
+        customerId: null,
+        shippingRule: feeRule,
         customerName: d.customerName.trim(),
         customerPhone: d.customerPhone.trim(),
         commune: d.commune.trim(),
@@ -200,9 +236,47 @@ ordersRouter.post('/orders', requirePermission('orders'), async (req, res) => {
         order.overallStatus,
         { name: req.auth!.displayName, role: req.auth!.effectiveRole }
       );
-      return { order, subOrders, payment };
+      // Seule réponse qui montre le code au back-office : il faut le dicter au client au téléphone
+      return { order, subOrders: subOrders.map(toStaffSubOrder), payment, deliveryConfirmationCode: confirmationCode };
     });
     res.status(201).json(created);
+  } catch (err: unknown) {
+    const e = err as { status?: number; message?: string };
+    res.status(e.status || 500).json({ error: e.message || 'Erreur serveur' });
+  }
+});
+
+// Client ayant perdu son code : on en émet un nouveau, tracé au journal d'audit, sans révéler l'ancien.
+ordersRouter.post('/orders/:id/delivery-code', requirePermission('orders'), async (req, res) => {
+  try {
+    const result = await withTransaction((state) => {
+      const order = state.orders.find((o) => o.id === req.params.id);
+      if (!order) throw Object.assign(new Error('Commande introuvable.'), { status: 404 });
+      const pending = state.subOrders.filter(
+        (s) => s.orderId === order.id && !s.deliveredAt && !NOT_DUE_SUBORDER_STATUSES.includes(s.status)
+      );
+      if (pending.length === 0) {
+        throw Object.assign(new Error('Aucun colis en attente de livraison sur cette commande.'), { status: 409 });
+      }
+      const code = generateDeliveryCode();
+      const now = new Date().toISOString();
+      for (const sub of pending) {
+        sub.deliveryConfirmationCode = code;
+        sub.updatedAt = now;
+      }
+      pushAudit(
+        state,
+        'DELIVERY_CODE_REISSUED',
+        'ORDER',
+        order.id,
+        `Nouveau code de remise émis pour ${order.reference} (${pending.length} colis).`,
+        null,
+        null,
+        { name: req.auth!.displayName, role: req.auth!.effectiveRole }
+      );
+      return { deliveryConfirmationCode: code };
+    });
+    res.json(result);
   } catch (err: unknown) {
     const e = err as { status?: number; message?: string };
     res.status(e.status || 500).json({ error: e.message || 'Erreur serveur' });
@@ -239,8 +313,20 @@ ordersRouter.post('/suborders/:id/assign', requirePermission('orders'), async (r
       if (sub.settlementId) {
         throw Object.assign(new Error('Sous-commande déjà réglée — réattribution interdite.'), { status: 400 });
       }
+      if (!ASSIGNABLE_SUBORDER_STATUSES.includes(sub.status)) {
+        throw Object.assign(
+          new Error(`Réattribution impossible au statut « ${ORDER_STATUS_LABELS[sub.status]} ».`),
+          { status: 409 }
+        );
+      }
       const offer = state.offers.find((o) => o.id === parsed.data.offerId);
       if (!offer) throw Object.assign(new Error('Offre fournisseur introuvable.'), { status: 404 });
+      if (offer.productId !== sub.productId) {
+        throw Object.assign(new Error('Cette offre concerne un autre produit que celui commandé.'), { status: 400 });
+      }
+      if (!offer.isActive) {
+        throw Object.assign(new Error('Cette offre fournisseur est désactivée.'), { status: 400 });
+      }
       const supplier = state.suppliers.find((s) => s.id === offer.supplierId);
       if (!supplier || supplier.status !== 'ACTIVE') {
         throw Object.assign(new Error("Impossible d'attribuer à un fournisseur non actif."), { status: 400 });
@@ -291,7 +377,7 @@ ordersRouter.post('/suborders/:id/assign', requirePermission('orders'), async (r
         'AWAITING_SUPPLIER_CONFIRMATION',
         { name: req.auth!.displayName, role: req.auth!.effectiveRole }
       );
-      return sub;
+      return toStaffSubOrder(sub);
     });
     res.json(result);
   } catch (err: unknown) {
@@ -318,13 +404,26 @@ ordersRouter.post('/suborders/:id/transition', requirePermission('orders'), asyn
       const sub = state.subOrders.find((s) => s.id === req.params.id);
       if (!sub) throw Object.assign(new Error('Sous-commande introuvable.'), { status: 404 });
       const target = parsed.data.toStatus as OrderStatus;
+      if (target === 'REFUNDED') {
+        throw Object.assign(
+          new Error('Un remboursement se saisit dans Finance, avec son montant et sa référence de paiement.'),
+          { status: 400 }
+        );
+      }
       const allowed = ALLOWED_SUBORDER_TRANSITIONS[sub.status] || [];
       if (!allowed.includes(target)) {
         throw Object.assign(new Error(`Transition interdite : ${sub.status} → ${target}.`), { status: 400 });
       }
 
+      // Litige ou retour ne doivent pas servir à clôturer un colis jamais remis avec le code client
+      if (['PAYMENT_PENDING', 'PAYMENT_CONFIRMED', 'COMPLETED'].includes(target) && !sub.deliveredAt) {
+        throw Object.assign(new Error('Ce colis n’a pas été livré avec le code du client.'), { status: 400 });
+      }
+
       const now = new Date().toISOString();
       const prevStatus = sub.status;
+
+      if (target === 'CANCELLED' || target === 'RETURNED') releaseSubOrderFromDue(sub, target, state);
 
       if (target === 'SUPPLIER_CONFIRMED') {
         if (!sub.assignedOfferId || !sub.assignedSupplierId) {
@@ -398,19 +497,23 @@ ordersRouter.post('/suborders/:id/transition', requirePermission('orders'), asyn
         sub.stockReserved = false;
       }
 
-      if (parsed.data.courierId !== undefined) sub.courierId = parsed.data.courierId;
+      if (parsed.data.courierId !== undefined) {
+        const { courierId } = parsed.data;
+        if (courierId !== null && !state.couriers.some((c) => c.id === courierId && c.isActive)) {
+          throw Object.assign(new Error('Livreur introuvable ou inactif.'), { status: 400 });
+        }
+        sub.courierId = courierId;
+      }
 
       if (target === 'DELIVERED') {
-        if (
-          parsed.data.deliveryConfirmationCode &&
-          parsed.data.deliveryConfirmationCode.trim() !== sub.deliveryConfirmationCode
-        ) {
-          throw Object.assign(
-            new Error(`Code de confirmation incorrect (attendu : ${sub.deliveryConfirmationCode}).`),
-            { status: 400 }
-          );
+        if (!sub.courierId) {
+          throw Object.assign(new Error('Indiquez le livreur qui a remis le colis.'), { status: 400 });
         }
-        sub.deliveredAt = now;
+        // Un litige tranché sur un colis déjà livré avec le code ne redemande pas le code
+        if (!sub.deliveredAt) {
+          checkDeliveryCode(sub.orderId, sub.deliveryConfirmationCode, parsed.data.deliveryConfirmationCode);
+          sub.deliveredAt = now;
+        }
         if (sub.stockReserved && sub.assignedOfferId) {
           const offer = state.offers.find((o) => o.id === sub.assignedOfferId);
           if (offer) {
@@ -464,7 +567,7 @@ ordersRouter.post('/suborders/:id/transition', requirePermission('orders'), asyn
         target,
         { name: req.auth!.displayName, role: req.auth!.effectiveRole }
       );
-      return sub;
+      return toStaffSubOrder(sub);
     });
     res.json(updated);
   } catch (err: unknown) {

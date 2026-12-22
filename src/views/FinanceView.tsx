@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Download, Plus, CheckCircle2 } from 'lucide-react';
 import {
   PAYMENT_METHOD_LABELS,
+  REFUNDABLE_SUBORDER_STATUSES,
   formatDateTime,
   formatXOF,
   type PaymentMethod,
@@ -28,6 +29,9 @@ export function FinanceView({
     markRemitted: true,
     note: '',
   });
+
+  const [refundPay, setRefundPay] = useState<PaymentRecord | null>(null);
+  const [refundForm, setRefundForm] = useState({ subOrderId: '', amountXof: 0, reference: '', note: '' });
 
   const [settModalSupplierId, setSettModalSupplierId] = useState<string | null>(null);
   const [settForm, setSettForm] = useState({
@@ -110,6 +114,33 @@ export function FinanceView({
       await api.collectPayment(collectPay.id, collectForm);
       notify('success', `Encaissement enregistré pour ${collectPay.orderReference}.`);
       setCollectPay(null);
+      onRefresh();
+    } catch (err) {
+      notify('error', (err as Error).message);
+    }
+  };
+
+  const refundedOf = (pay: PaymentRecord) => data.orders.find((o) => o.id === pay.orderId)?.refundedXof || 0;
+  const overpaidOf = (pay: PaymentRecord) =>
+    Math.max(0, pay.collectedAmountXof - refundedOf(pay) - pay.expectedAmountXof);
+  const refundableSubsOf = (pay: PaymentRecord) =>
+    pay.collectedAmountXof > refundedOf(pay)
+      ? data.subOrders.filter((s) => s.orderId === pay.orderId && REFUNDABLE_SUBORDER_STATUSES.includes(s.status))
+      : [];
+
+  const handleOpenRefund = (pay: PaymentRecord) => {
+    const returned = refundableSubsOf(pay).find((s) => s.status === 'RETURNED');
+    setRefundPay(pay);
+    setRefundForm({ subOrderId: returned?.id || '', amountXof: overpaidOf(pay), reference: '', note: '' });
+  };
+
+  const handleSubmitRefund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!refundPay) return;
+    try {
+      await api.refundPayment(refundPay.id, { ...refundForm, subOrderId: refundForm.subOrderId || null });
+      notify('success', `Remboursement de ${formatXOF(refundForm.amountXof)} enregistré pour ${refundPay.orderReference}.`);
+      setRefundPay(null);
       onRefresh();
     } catch (err) {
       notify('error', (err as Error).message);
@@ -259,6 +290,9 @@ export function FinanceView({
                     </td>
                     <td className="px-4 py-3.5 text-right font-mono font-tabular text-emerald-700 font-medium">
                       {formatXOF(pay.collectedAmountXof)}
+                      {refundedOf(pay) > 0 && (
+                        <span className="block text-xs text-red-700">− {formatXOF(refundedOf(pay))} remboursés</span>
+                      )}
                     </td>
                     <td
                       className={`px-4 py-3.5 text-right font-mono font-tabular text-xs ${
@@ -281,11 +315,24 @@ export function FinanceView({
                             ? 'Encaissé'
                             : pay.status === 'PARTIAL'
                               ? 'Partiel'
-                              : 'En attente'}
+                              : pay.status === 'REFUNDED'
+                                ? 'Remboursé'
+                                : pay.expectedAmountXof === 0
+                                  ? 'Sans objet'
+                                  : 'En attente'}
                       </span>
                     </td>
                     <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                      {pay.status !== 'REMITTED' ? (
+                      {(overpaidOf(pay) > 0 || refundableSubsOf(pay).length > 0) && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenRefund(pay)}
+                          className="mr-2 px-3 py-1.5 rounded-md border border-red-200 text-red-700 text-xs font-medium hover:bg-red-50"
+                        >
+                          Rembourser
+                        </button>
+                      )}
+                      {pay.status !== 'REMITTED' && pay.expectedAmountXof > 0 ? (
                         <button
                           type="button"
                           onClick={() => handleOpenCollect(pay)}
@@ -521,6 +568,77 @@ export function FinanceView({
               </button>
               <button type="submit" className="px-4 py-2 rounded-md bg-teal-700 text-white text-xs font-medium hover:bg-teal-800">
                 Valider l’encaissement
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* MODALE REMBOURSEMENT CLIENT */}
+      <Modal
+        open={!!refundPay}
+        onClose={() => setRefundPay(null)}
+        title={`Rembourser le client — ${refundPay?.orderReference || ''}`}
+        subtitle="À saisir une fois l’argent rendu. Le montant est inscrit au grand livre et ne peut plus être modifié."
+      >
+        {refundPay && (
+          <form onSubmit={handleSubmitRefund} className="space-y-4">
+            <label className="block text-xs font-medium text-slate-700">
+              Objet du remboursement
+              <select
+                value={refundForm.subOrderId}
+                onChange={(e) => setRefundForm({ ...refundForm, subOrderId: e.target.value })}
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                <option value="">Trop-perçu ({formatXOF(overpaidOf(refundPay))})</option>
+                {refundableSubsOf(refundPay).map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.reference} · {s.quantity}× {s.productNameSnapshot} ({formatXOF(s.unitPublicPriceXof * s.quantity)})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-xs font-medium text-slate-700">
+                Montant rendu (FCFA) *
+                <input
+                  required
+                  type="number"
+                  min={1}
+                  value={refundForm.amountXof}
+                  onChange={(e) => setRefundForm({ ...refundForm, amountXof: Number(e.target.value) })}
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+                />
+              </label>
+              <label className="block text-xs font-medium text-slate-700">
+                Référence du paiement *
+                <input
+                  required
+                  minLength={2}
+                  type="text"
+                  value={refundForm.reference}
+                  onChange={(e) => setRefundForm({ ...refundForm, reference: e.target.value })}
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+                />
+              </label>
+            </div>
+            <label className="block text-xs font-medium text-slate-700">
+              Motif *
+              <input
+                required
+                minLength={3}
+                type="text"
+                value={refundForm.note}
+                onChange={(e) => setRefundForm({ ...refundForm, note: e.target.value })}
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              />
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setRefundPay(null)} className="px-4 py-2 rounded-md border border-slate-300 text-xs font-medium">
+                Annuler
+              </button>
+              <button type="submit" className="px-4 py-2 rounded-md bg-red-700 text-white text-xs font-medium hover:bg-red-800">
+                Enregistrer le remboursement
               </button>
             </div>
           </form>
