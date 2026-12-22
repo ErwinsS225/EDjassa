@@ -107,7 +107,7 @@ export function CustomerAccountView({
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-8">
       {/* En-tête profil avec avatar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-neutral-800 pb-6">
         <div className="flex items-center gap-4">
           <CustomerAvatar
             fullName={customer.fullName}
@@ -115,16 +115,16 @@ export function CustomerAccountView({
             size="lg"
           />
           <div className="space-y-0.5">
-            <p className="text-xs font-medium text-teal-800">Espace client</p>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">{customer.fullName}</h1>
-            <p className="text-xs text-slate-500">{customer.email}</p>
+            <p className="text-xs font-medium text-teal-800 dark:text-teal-400">Espace client</p>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-neutral-100 tracking-tight">{customer.fullName}</h1>
+            <p className="text-xs text-slate-500 dark:text-neutral-400">{customer.email}</p>
           </div>
         </div>
 
         <button
           type="button"
           onClick={onLogout}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-800 hover:bg-slate-50 w-fit"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs font-medium text-slate-800 dark:text-neutral-200 hover:bg-slate-50 dark:hover:bg-neutral-800 w-fit"
         >
           <LogOut className="w-3.5 h-3.5" />
           Se déconnecter
@@ -132,12 +132,14 @@ export function CustomerAccountView({
       </div>
 
       {/* Navigation par onglets : Commandes / Notifications / Paramètres */}
-      <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-fit">
+      <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 dark:bg-neutral-800 rounded-lg w-fit">
         <button
           type="button"
           onClick={() => setActiveTab('orders')}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
-            activeTab === 'orders' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+            activeTab === 'orders'
+              ? 'bg-white dark:bg-neutral-950 text-slate-900 dark:text-neutral-100 shadow-xs'
+              : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100'
           }`}
         >
           <Package className="w-3.5 h-3.5" />
@@ -148,8 +150,8 @@ export function CustomerAccountView({
           onClick={() => setActiveTab('notifications')}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
             activeTab === 'notifications'
-              ? 'bg-white text-slate-900 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-white dark:bg-neutral-950 text-slate-900 dark:text-neutral-100 shadow-xs'
+              : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100'
           }`}
         >
           <Bell className="w-3.5 h-3.5" />
@@ -164,7 +166,9 @@ export function CustomerAccountView({
           type="button"
           onClick={() => setActiveTab('settings')}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
-            activeTab === 'settings' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+            activeTab === 'settings'
+              ? 'bg-white dark:bg-neutral-950 text-slate-900 dark:text-neutral-100 shadow-xs'
+              : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100'
           }`}
         >
           <Settings className="w-3.5 h-3.5" />
@@ -175,26 +179,26 @@ export function CustomerAccountView({
       {/* ONGLET 1 : COMMANDES */}
       {activeTab === 'orders' && (
         <div className="space-y-6">
-          <div className="bg-white border border-slate-200 rounded-lg p-5 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+          <div className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-lg p-5 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
             <div className="flex items-start gap-2.5">
-              <User className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
+              <User className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0 mt-0.5" />
               <div>
-                <p className="text-slate-500">Titulaire</p>
-                <p className="font-medium text-slate-900 mt-0.5">{customer.fullName}</p>
+                <p className="text-slate-500 dark:text-neutral-400">Titulaire</p>
+                <p className="font-medium text-slate-900 dark:text-neutral-100 mt-0.5">{customer.fullName}</p>
               </div>
             </div>
             <div className="flex items-start gap-2.5">
-              <Phone className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
+              <Phone className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0 mt-0.5" />
               <div>
-                <p className="text-slate-500">Téléphone</p>
-                <p className="font-mono font-medium text-slate-900 mt-0.5">{customer.phone}</p>
+                <p className="text-slate-500 dark:text-neutral-400">Téléphone</p>
+                <p className="font-mono font-medium text-slate-900 dark:text-neutral-100 mt-0.5">{customer.phone}</p>
               </div>
             </div>
             <div className="flex items-start gap-2.5">
-              <MapPin className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
+              <MapPin className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0 mt-0.5" />
               <div>
-                <p className="text-slate-500">Commune par défaut</p>
-                <p className="font-medium text-slate-900 mt-0.5">
+                <p className="text-slate-500 dark:text-neutral-400">Commune par défaut</p>
+                <p className="font-medium text-slate-900 dark:text-neutral-100 mt-0.5">
                   {customer.commune}
                   {customer.defaultAddressLandmark ? ` — ${customer.defaultAddressLandmark}` : ''}
                 </p>
@@ -203,29 +207,29 @@ export function CustomerAccountView({
           </div>
 
           {loading && (
-            <div className="bg-white border border-slate-200 rounded-lg p-10 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
-              <Loader2 className="w-4 h-4 animate-spin text-teal-700" />
+            <div className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-lg p-10 text-center text-xs text-slate-500 dark:text-neutral-400 flex items-center justify-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin text-teal-700 dark:text-teal-400" />
               Chargement de vos commandes...
             </div>
           )}
 
           {error && (
-            <div className="p-4 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+            <div className="p-4 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/70 text-xs text-red-700 dark:text-red-300">
               {error}
             </div>
           )}
 
           {!loading && !error && orders.length === 0 && (
-            <div className="bg-white border border-slate-200 rounded-lg p-10 text-center space-y-3">
-              <Package className="w-8 h-8 mx-auto text-slate-300" />
-              <p className="text-sm font-medium text-slate-900">Aucune commande pour le moment</p>
-              <p className="text-xs text-slate-500">
+            <div className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-lg p-10 text-center space-y-3">
+              <Package className="w-8 h-8 mx-auto text-slate-300 dark:text-neutral-600" />
+              <p className="text-sm font-medium text-slate-900 dark:text-neutral-100">Aucune commande pour le moment</p>
+              <p className="text-xs text-slate-500 dark:text-neutral-400">
                 Vos commandes apparaîtront ici dès que vous validez votre panier.
               </p>
               <button
                 type="button"
                 onClick={onContinueShopping}
-                className="mt-2 px-4 py-2 rounded-md bg-slate-900 text-white text-xs font-medium hover:bg-slate-800"
+                className="mt-2 px-4 py-2 rounded-md bg-slate-900 dark:bg-teal-600 text-white text-xs font-medium hover:bg-slate-800 dark:hover:bg-teal-500"
               >
                 Découvrir le catalogue
               </button>
@@ -235,29 +239,29 @@ export function CustomerAccountView({
           {!loading && orders.length > 0 && (
             <div className="space-y-4">
               {orders.map((order) => (
-                <div key={order.reference} className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div key={order.reference} className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-lg p-5 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-neutral-800 pb-3">
                     <div>
-                      <p className="font-mono text-sm font-bold text-slate-900">{order.reference}</p>
-                      <p className="text-xs text-slate-500">
+                      <p className="font-mono text-sm font-bold text-slate-900 dark:text-neutral-100">{order.reference}</p>
+                      <p className="text-xs text-slate-500 dark:text-neutral-400">
                         {formatDateTime(order.createdAt)} · {order.commune} · {order.parcelCount} colis
                       </p>
                     </div>
                     <div className="sm:text-right">
-                      <p className="font-mono font-tabular text-sm font-bold text-slate-900">
+                      <p className="font-mono font-tabular text-sm font-bold text-slate-900 dark:text-neutral-100">
                         {formatXOF(order.totalCustomerXof)}
                       </p>
-                      <p className="text-xs font-medium text-teal-800">{order.overallStatusLabel}</p>
+                      <p className="text-xs font-medium text-teal-800 dark:text-teal-400">{order.overallStatusLabel}</p>
                     </div>
                   </div>
 
-                  <div className="text-xs text-slate-600 space-y-1">
+                  <div className="text-xs text-slate-600 dark:text-neutral-300 space-y-1">
                     {order.items.map((item, idx) => (
                       <div key={idx} className="flex justify-between gap-3">
                         <span className="truncate">
                           {item.productName} ({item.variantLabel}) × {item.quantity}
                         </span>
-                        <span className="font-mono font-tabular shrink-0 text-slate-900">
+                        <span className="font-mono font-tabular shrink-0 text-slate-900 dark:text-neutral-100">
                           {formatXOF(item.lineTotalXof)}
                         </span>
                       </div>
@@ -265,13 +269,13 @@ export function CustomerAccountView({
                   </div>
 
                   <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                    <span className="text-slate-500">
+                    <span className="text-slate-500 dark:text-neutral-400">
                       {PAYMENT_METHOD_LABELS[order.paymentMethod]} · {order.addressLandmark}
                     </span>
                     <button
                       type="button"
                       onClick={() => onTrackOrder(order.reference, customer.phone)}
-                      className="font-medium text-slate-900 hover:text-teal-800 underline underline-offset-2 w-fit"
+                      className="font-medium text-slate-900 dark:text-neutral-100 hover:text-teal-800 dark:hover:text-teal-400 underline underline-offset-2 w-fit"
                     >
                       Suivre ce colis
                     </button>
@@ -287,7 +291,7 @@ export function CustomerAccountView({
       {activeTab === 'notifications' && (
         <section className="space-y-4">
           <div className="flex items-center justify-between gap-4">
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-neutral-400">
               {unreadCount > 0
                 ? `${unreadCount} notification${unreadCount > 1 ? 's' : ''} non lue${unreadCount > 1 ? 's' : ''}`
                 : 'Toutes vos notifications sont lues.'}
@@ -296,7 +300,7 @@ export function CustomerAccountView({
               <button
                 type="button"
                 onClick={handleMarkAllRead}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-800 hover:underline"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-800 dark:text-teal-400 hover:underline"
               >
                 <CheckCheck className="w-3.5 h-3.5" />
                 Tout marquer comme lu
@@ -305,12 +309,12 @@ export function CustomerAccountView({
           </div>
 
           {loading ? (
-            <div className="bg-white border border-slate-200 rounded-lg p-10 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
-              <Loader2 className="w-4 h-4 animate-spin text-teal-700" />
+            <div className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-lg p-10 text-center text-xs text-slate-500 dark:text-neutral-400 flex items-center justify-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin text-teal-700 dark:text-teal-400" />
               Chargement des notifications...
             </div>
           ) : (
-            <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100">
+            <div className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-lg divide-y divide-slate-100 dark:divide-neutral-800">
               {notifications.map((notif) => {
                 const Icon =
                   notif.type === 'DELIVERY' ? Truck : notif.type === 'ORDER' ? Package : Bell;
@@ -318,24 +322,26 @@ export function CustomerAccountView({
                   <div
                     key={notif.id}
                     className={`p-5 flex items-start gap-4 transition-colors ${
-                      notif.read ? 'bg-white' : 'bg-teal-50/40'
+                      notif.read ? 'bg-white dark:bg-neutral-900' : 'bg-teal-50/40 dark:bg-teal-950/30'
                     }`}
                   >
                     <div
                       className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                        notif.read ? 'bg-slate-100 text-slate-500' : 'bg-teal-100 text-teal-800'
+                        notif.read
+                          ? 'bg-slate-100 dark:bg-neutral-800 text-slate-500 dark:text-neutral-400'
+                          : 'bg-teal-100 dark:bg-teal-900/60 text-teal-800 dark:text-teal-300'
                       }`}
                     >
                       <Icon className="w-4 h-4" />
                     </div>
                     <div className="flex-1 min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-semibold text-slate-900">{notif.title}</p>
-                        <span className="text-[11px] font-mono text-slate-400">
+                        <p className="text-sm font-semibold text-slate-900 dark:text-neutral-100">{notif.title}</p>
+                        <span className="text-[11px] font-mono text-slate-400 dark:text-neutral-500">
                           {formatDateTime(notif.createdAt)}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-600 leading-relaxed">{notif.message}</p>
+                      <p className="text-xs text-slate-600 dark:text-neutral-300 leading-relaxed">{notif.message}</p>
                       <div className="flex flex-wrap items-center gap-4 pt-1.5 text-xs">
                         {notif.orderReference && (
                           <button
@@ -344,7 +350,7 @@ export function CustomerAccountView({
                               if (!notif.read) handleMarkRead([notif.id]);
                               onTrackOrder(notif.orderReference!, customer.phone);
                             }}
-                            className="font-medium text-teal-800 hover:underline"
+                            className="font-medium text-teal-800 dark:text-teal-400 hover:underline"
                           >
                             Suivre la commande
                           </button>
@@ -353,7 +359,7 @@ export function CustomerAccountView({
                           <button
                             type="button"
                             onClick={() => handleMarkRead([notif.id])}
-                            className="text-slate-500 hover:text-slate-900"
+                            className="text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100"
                           >
                             Marquer comme lu
                           </button>

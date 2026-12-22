@@ -318,99 +318,103 @@ export function CheckoutView({
   if (receipt) {
     return (
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12 space-y-6">
-        <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-6">
+        <div className="bg-white dark:bg-neutral-900 print:bg-white border border-slate-200 dark:border-neutral-800 print:border-slate-200 rounded-xl p-6 sm:p-8 space-y-6">
           <div className="flex items-start gap-3">
-            <CheckCircle2 className="w-6 h-6 text-emerald-700 shrink-0 mt-0.5" />
+            <CheckCircle2 className="w-6 h-6 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
             <div>
-              <h1 className="text-xl font-bold text-slate-900">Commande confirmée et transmise</h1>
-              <p className="text-sm text-slate-600 mt-1">
+              <h1 className="text-xl font-bold text-slate-900 dark:text-neutral-100 print:text-slate-900">
+                Commande confirmée et transmise
+              </h1>
+              <p className="text-sm text-slate-600 dark:text-neutral-400 print:text-slate-600 mt-1">
                 Référence{' '}
-                <span className="font-mono font-semibold text-slate-900">{receipt.reference}</span> ·
-                Nous vérifions la disponibilité avec nos partenaires avant le départ du livreur.
+                <span className="font-mono font-semibold text-slate-900 dark:text-neutral-100 print:text-slate-900">
+                  {receipt.reference}
+                </span>{' '}
+                · Nous vérifions la disponibilité avec nos partenaires avant le départ du livreur.
               </p>
             </div>
           </div>
 
-          <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+          <div className="bg-slate-50 dark:bg-neutral-950 print:bg-slate-50 border border-slate-200 dark:border-neutral-800 print:border-slate-200 rounded-lg p-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             <div>
-              <p className="text-slate-500">Code de confirmation à remettre au livreur</p>
+              <p className="text-slate-500 dark:text-neutral-400">Code de confirmation à remettre au livreur</p>
               <div className="flex items-center gap-2 mt-1">
-                <p className="font-mono text-2xl font-bold text-slate-900 tracking-wider">
+                <p className="font-mono text-2xl font-bold text-slate-900 dark:text-neutral-100 print:text-slate-900 tracking-wider">
                   {receipt.deliveryConfirmationCode}
                 </p>
                 <button
                   type="button"
                   onClick={() => handleCopyCode(receipt.deliveryConfirmationCode)}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300 bg-white text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-[11px] font-medium text-slate-700 dark:text-neutral-200 hover:bg-slate-100 dark:hover:bg-neutral-800 print:hidden"
                 >
-                  {copiedCode ? <Check className="w-3 h-3 text-emerald-700" /> : <Copy className="w-3 h-3" />}
+                  {copiedCode ? <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400" /> : <Copy className="w-3 h-3" />}
                   {copiedCode ? 'Copié' : 'Copier'}
                 </button>
               </div>
             </div>
             <div className="space-y-1">
-              <p className="text-slate-500">Livraison à domicile</p>
-              <p className="font-medium text-slate-900">
+              <p className="text-slate-500 dark:text-neutral-400">Livraison à domicile</p>
+              <p className="font-medium text-slate-900 dark:text-neutral-100 print:text-slate-900">
                 {receipt.commune} · {receipt.deliverySlotLabel || 'Dès que possible'}
               </p>
               {receipt.addressLandmark && (
-                <p className="text-slate-600">{receipt.addressLandmark}</p>
+                <p className="text-slate-600 dark:text-neutral-300">{receipt.addressLandmark}</p>
               )}
               {receipt.estimatedDelayLabel && (
-                <p className="text-slate-500">Délai estimé : {receipt.estimatedDelayLabel}</p>
+                <p className="text-slate-500 dark:text-neutral-400">Délai estimé : {receipt.estimatedDelayLabel}</p>
               )}
             </div>
           </div>
 
-          <div className="bg-slate-50/70 border border-slate-200 rounded-lg px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="bg-slate-50/70 dark:bg-neutral-950/70 print:bg-slate-50 border border-slate-200 dark:border-neutral-800 print:border-slate-200 rounded-lg px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <span className="text-slate-500">Paiement : </span>
-              <span className="font-semibold text-slate-900">
+              <span className="text-slate-500 dark:text-neutral-400">Paiement : </span>
+              <span className="font-semibold text-slate-900 dark:text-neutral-100 print:text-slate-900">
                 {PAYMENT_METHOD_LABELS[receipt.paymentMethod]}
               </span>
               {receipt.paymentMethod === 'COD' &&
                 typeof receipt.cashTenderedXof === 'number' &&
                 typeof receipt.changeDueXof === 'number' && (
-                  <p className="text-slate-600 mt-0.5">
+                  <p className="text-slate-600 dark:text-neutral-300 mt-0.5">
                     Billet prévu : <span className="font-mono font-tabular">{formatXOF(receipt.cashTenderedXof)}</span> ·
                     Monnaie à prévoir :{' '}
-                    <span className="font-mono font-tabular font-semibold text-slate-900">
+                    <span className="font-mono font-tabular font-semibold text-slate-900 dark:text-neutral-100">
                       {formatXOF(receipt.changeDueXof)}
                     </span>
                   </p>
                 )}
             </div>
-            <span className="text-slate-500">
+            <span className="text-slate-500 dark:text-neutral-400">
               {receipt.parcelCount} colis · Contact {receipt.customerPhoneMasked || 'enregistré'}
             </span>
           </div>
 
-          <div className="divide-y divide-slate-100 text-sm">
+          <div className="divide-y divide-slate-100 dark:divide-neutral-800 text-sm">
             {receipt.items.map((item, idx) => (
               <div key={idx} className="py-2.5 flex items-center justify-between gap-4">
                 <div>
-                  <p className="font-medium text-slate-900">{item.productName}</p>
-                  <p className="text-xs text-slate-500">
+                  <p className="font-medium text-slate-900 dark:text-neutral-100 print:text-slate-900">{item.productName}</p>
+                  <p className="text-xs text-slate-500 dark:text-neutral-400">
                     {item.variantLabel} · Qté {item.quantity}
                   </p>
                 </div>
-                <span className="font-mono font-tabular font-medium text-slate-900">
+                <span className="font-mono font-tabular font-medium text-slate-900 dark:text-neutral-100 print:text-slate-900">
                   {formatXOF(item.lineTotalXof)}
                 </span>
               </div>
             ))}
           </div>
 
-          <div className="border-t border-slate-200 pt-4 space-y-2 text-sm">
-            <div className="flex justify-between text-slate-600">
+          <div className="border-t border-slate-200 dark:border-neutral-800 pt-4 space-y-2 text-sm">
+            <div className="flex justify-between text-slate-600 dark:text-neutral-400">
               <span>Sous-total articles</span>
               <span className="font-mono font-tabular">{formatXOF(receipt.subtotalXof)}</span>
             </div>
-            <div className="flex justify-between text-slate-600">
+            <div className="flex justify-between text-slate-600 dark:text-neutral-400">
               <span>Livraison à domicile ({receipt.commune})</span>
               <span className="font-mono font-tabular">{formatXOF(receipt.deliveryFeeChargedXof)}</span>
             </div>
-            <div className="flex justify-between font-bold text-slate-900 text-base pt-2 border-t border-slate-100">
+            <div className="flex justify-between font-bold text-slate-900 dark:text-neutral-100 print:text-slate-900 text-base pt-2 border-t border-slate-100 dark:border-neutral-800">
               <span>Total à régler</span>
               <span className="font-mono font-tabular">{formatXOF(receipt.totalCustomerXof)}</span>
             </div>
@@ -420,14 +424,14 @@ export function CheckoutView({
             <button
               type="button"
               onClick={() => onTrackOrder(receipt.reference, customerPhone)}
-              className="flex-1 py-2.5 px-4 rounded-md bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
+              className="flex-1 py-2.5 px-4 rounded-md bg-slate-900 dark:bg-teal-600 text-white text-sm font-medium hover:bg-slate-800 dark:hover:bg-teal-500"
             >
               Suivre ma commande
             </button>
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-md border border-slate-300 bg-white text-sm font-medium text-slate-800 hover:bg-slate-50"
+              className="inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-sm font-medium text-slate-800 dark:text-neutral-200 hover:bg-slate-50 dark:hover:bg-neutral-800"
             >
               <Printer className="w-4 h-4" />
               Imprimer
@@ -435,7 +439,7 @@ export function CheckoutView({
             <button
               type="button"
               onClick={onBack}
-              className="py-2.5 px-4 rounded-md border border-slate-300 bg-white text-sm font-medium text-slate-800 hover:bg-slate-50"
+              className="py-2.5 px-4 rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-sm font-medium text-slate-800 dark:text-neutral-200 hover:bg-slate-50 dark:hover:bg-neutral-800"
             >
               Boutique
             </button>
@@ -448,15 +452,15 @@ export function CheckoutView({
   if (items.length === 0) {
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center">
-        <div className="bg-white border border-slate-200 rounded-xl p-8 space-y-3">
-          <h1 className="text-lg font-semibold text-slate-900">Votre panier est vide</h1>
-          <p className="text-sm text-slate-500">
+        <div className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl p-8 space-y-3">
+          <h1 className="text-lg font-semibold text-slate-900 dark:text-neutral-100">Votre panier est vide</h1>
+          <p className="text-sm text-slate-500 dark:text-neutral-400">
             Ajoutez au moins un article du catalogue pour lancer une commande.
           </p>
           <button
             type="button"
             onClick={onBack}
-            className="mt-2 px-5 py-2.5 rounded-md bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
+            className="mt-2 px-5 py-2.5 rounded-md bg-slate-900 dark:bg-teal-600 text-white text-sm font-medium hover:bg-slate-800 dark:hover:bg-teal-500"
           >
             Explorer le catalogue
           </button>
@@ -472,23 +476,23 @@ export function CheckoutView({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 hover:text-slate-900"
+          className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           Retour au catalogue
         </button>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-6">
+        <div className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl p-6 sm:p-8 space-y-6">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 text-xs font-medium text-teal-800">
+            <div className="inline-flex items-center gap-2 text-xs font-medium text-teal-800 dark:text-teal-400">
               <ShieldCheck className="w-4 h-4" />
               <span>Inscription requise pour valider votre commande</span>
             </div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-neutral-100 tracking-tight">
               Créez votre compte client en quelques secondes
             </h1>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Votre panier de <strong>{items.reduce((s, i) => s + i.quantity, 0)} article(s)</strong> ({formatXOF(total)} livraison incluse vers {commune}) est sauvegardé. L’inscription permet de sécuriser vos coordonnées, préparer votre livraison en espèces et suivre chaque colis.
+            <p className="text-sm text-slate-600 dark:text-neutral-400 leading-relaxed">
+              Votre panier de <strong className="text-slate-900 dark:text-neutral-100">{items.reduce((s, i) => s + i.quantity, 0)} article(s)</strong> ({formatXOF(total)} livraison incluse vers {commune}) est sauvegardé. L’inscription permet de sécuriser vos coordonnées, préparer votre livraison en espèces et suivre chaque colis.
             </p>
           </div>
 
@@ -496,14 +500,14 @@ export function CheckoutView({
             <button
               type="button"
               onClick={() => onRequireAuth('register')}
-              className="flex-1 py-3 px-5 rounded-md bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors"
+              className="flex-1 py-3 px-5 rounded-md bg-slate-900 dark:bg-teal-600 text-white text-sm font-medium hover:bg-slate-800 dark:hover:bg-teal-500 transition-colors"
             >
               Créer mon compte gratuitement
             </button>
             <button
               type="button"
               onClick={() => onRequireAuth('login')}
-              className="py-3 px-5 rounded-md border border-slate-300 bg-white text-sm font-medium text-slate-800 hover:bg-slate-50 transition-colors"
+              className="py-3 px-5 rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-sm font-medium text-slate-800 dark:text-neutral-200 hover:bg-slate-50 dark:hover:bg-neutral-800 transition-colors"
             >
               J’ai déjà un compte
             </button>
@@ -525,7 +529,7 @@ export function CheckoutView({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 hover:text-slate-900 w-fit"
+          className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100 w-fit"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           Retour au catalogue
@@ -544,26 +548,26 @@ export function CheckoutView({
                   onClick={() => s.id < step && setStep(s.id)}
                   className={`inline-flex items-center gap-2 text-xs font-medium transition-colors ${
                     isCurrent
-                      ? 'text-slate-900'
+                      ? 'text-slate-900 dark:text-neutral-100'
                       : isDone
-                        ? 'text-teal-800 hover:underline'
-                        : 'text-slate-400 cursor-default'
+                        ? 'text-teal-800 dark:text-teal-400 hover:underline'
+                        : 'text-slate-400 dark:text-neutral-600 cursor-default'
                   }`}
                 >
                   <span
                     className={`w-6 h-6 rounded-full inline-flex items-center justify-center text-[11px] font-mono ${
                       isCurrent
-                        ? 'bg-slate-900 text-white'
+                        ? 'bg-slate-900 dark:bg-teal-600 text-white'
                         : isDone
                           ? 'bg-teal-700 text-white'
-                          : 'bg-slate-200 text-slate-600'
+                          : 'bg-slate-200 dark:bg-neutral-800 text-slate-600 dark:text-neutral-400'
                     }`}
                   >
                     {isDone ? <Check className="w-3 h-3" /> : s.id}
                   </span>
                   <span>{s.label}</span>
                 </button>
-                {idx < stepsMeta.length - 1 && <span className="w-5 h-px bg-slate-300" />}
+                {idx < stepsMeta.length - 1 && <span className="w-5 h-px bg-slate-300 dark:bg-neutral-700" />}
               </div>
             );
           })}
@@ -571,19 +575,19 @@ export function CheckoutView({
       </div>
 
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-neutral-100 tracking-tight">
           {step === 1 && 'Livraison à domicile (Abidjan)'}
           {step === 2 && 'Mode de paiement'}
           {step === 3 && 'Vérifiez et confirmez votre commande'}
         </h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Connecté en tant que <strong className="text-slate-800">{customer.fullName}</strong> ({customer.email}). Chaque article est confirmé avec nos partenaires avant départ du livreur.
+        <p className="text-sm text-slate-500 dark:text-neutral-400 mt-1">
+          Connecté en tant que <strong className="text-slate-800 dark:text-neutral-200">{customer.fullName}</strong> ({customer.email}). Chaque article est confirmé avec nos partenaires avant départ du livreur.
         </p>
       </div>
 
       {hasBlockingIssues && (
-        <div className="p-4 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800 flex items-start gap-2.5">
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
+        <div className="p-4 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/70 text-xs text-red-800 dark:text-red-300 flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-700 dark:text-red-400" />
           <span>
             Un article de votre panier n’est plus disponible. Retirez-le dans le récapitulatif à droite pour poursuivre la validation.
           </span>
@@ -592,17 +596,17 @@ export function CheckoutView({
 
       <form onSubmit={handleSubmitOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start" noValidate>
         {/* Colonne principale : tunnel 3 étapes */}
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-6 space-y-6">
+        <div className="lg:col-span-7 bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-lg p-6 space-y-6">
           {/* ÉTAPE 1 : LIVRAISON À DOMICILE */}
           {step === 1 && (
             <div className="space-y-5">
-              <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-                <Home className="w-4 h-4 text-teal-700" />
-                <h2 className="text-sm font-semibold text-slate-900">1. Coordonnées & adresse de livraison</h2>
+              <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-neutral-800">
+                <Home className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-neutral-100">1. Coordonnées & adresse de livraison</h2>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <label className="block text-xs font-medium text-slate-700">
+                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
                   Nom complet *
                   <input
                     type="text"
@@ -612,16 +616,16 @@ export function CheckoutView({
                       clearFieldError('customerName');
                     }}
                     placeholder="Ex : Aïssata Koné"
-                    className={`mt-1 w-full rounded-md border px-3 py-2.5 text-sm text-slate-900 ${
-                      fieldErrors.customerName ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                    className={`mt-1 w-full rounded-md border px-3 py-2.5 text-sm text-slate-900 dark:text-neutral-100 bg-white dark:bg-neutral-950 placeholder:text-slate-400 dark:placeholder:text-neutral-500 ${
+                      fieldErrors.customerName ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30' : 'border-slate-300 dark:border-neutral-700'
                     }`}
                   />
                   {fieldErrors.customerName && (
-                    <span className="block text-[11px] text-red-700 mt-1">{fieldErrors.customerName}</span>
+                    <span className="block text-[11px] text-red-700 dark:text-red-400 mt-1">{fieldErrors.customerName}</span>
                   )}
                 </label>
 
-                <label className="block text-xs font-medium text-slate-700">
+                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
                   Téléphone (Appel / WhatsApp) *
                   <input
                     type="tel"
@@ -631,21 +635,21 @@ export function CheckoutView({
                       clearFieldError('customerPhone');
                     }}
                     placeholder="+225 07 01 02 03 04"
-                    className={`mt-1 w-full rounded-md border px-3 py-2.5 text-sm font-mono text-slate-900 ${
-                      fieldErrors.customerPhone ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                    className={`mt-1 w-full rounded-md border px-3 py-2.5 text-sm font-mono text-slate-900 dark:text-neutral-100 bg-white dark:bg-neutral-950 placeholder:text-slate-400 dark:placeholder:text-neutral-500 ${
+                      fieldErrors.customerPhone ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30' : 'border-slate-300 dark:border-neutral-700'
                     }`}
                   />
                   {fieldErrors.customerPhone ? (
-                    <span className="block text-[11px] text-red-700 mt-1">{fieldErrors.customerPhone}</span>
+                    <span className="block text-[11px] text-red-700 dark:text-red-400 mt-1">{fieldErrors.customerPhone}</span>
                   ) : (
-                    <span className="block text-[11px] text-slate-400 mt-1">
+                    <span className="block text-[11px] text-slate-400 dark:text-neutral-500 mt-1">
                       10 chiffres (01, 05, 07, 21, 25 ou 27)
                     </span>
                   )}
                 </label>
               </div>
 
-              <label className="block text-xs font-medium text-slate-700">
+              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
                 Commune de livraison (Abidjan) *
                 <select
                   value={commune}
@@ -654,8 +658,8 @@ export function CheckoutView({
                     onSelectCommune(e.target.value);
                     clearFieldError('commune');
                   }}
-                  className={`mt-1 w-full rounded-md border bg-white px-3 py-2.5 text-sm text-slate-900 ${
-                    fieldErrors.commune ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                  className={`mt-1 w-full rounded-md border bg-white dark:bg-neutral-950 px-3 py-2.5 text-sm text-slate-900 dark:text-neutral-100 ${
+                    fieldErrors.commune ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30' : 'border-slate-300 dark:border-neutral-700'
                   }`}
                 >
                   {zones.map((z) => (
@@ -665,11 +669,11 @@ export function CheckoutView({
                   ))}
                 </select>
                 {fieldErrors.commune && (
-                  <span className="block text-[11px] text-red-700 mt-1">{fieldErrors.commune}</span>
+                  <span className="block text-[11px] text-red-700 dark:text-red-400 mt-1">{fieldErrors.commune}</span>
                 )}
               </label>
 
-              <label className="block text-xs font-medium text-slate-700">
+              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
                 Quartier, adresse et repère connu *
                 <input
                   type="text"
@@ -679,17 +683,17 @@ export function CheckoutView({
                     clearFieldError('addressLandmark');
                   }}
                   placeholder="Ex : Angré 8e tranche, face à la pharmacie des Perles, portail noir"
-                  className={`mt-1 w-full rounded-md border px-3 py-2.5 text-sm text-slate-900 ${
-                    fieldErrors.addressLandmark ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                  className={`mt-1 w-full rounded-md border px-3 py-2.5 text-sm text-slate-900 dark:text-neutral-100 bg-white dark:bg-neutral-950 placeholder:text-slate-400 dark:placeholder:text-neutral-500 ${
+                    fieldErrors.addressLandmark ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30' : 'border-slate-300 dark:border-neutral-700'
                   }`}
                 />
                 {fieldErrors.addressLandmark && (
-                  <span className="block text-[11px] text-red-700 mt-1">{fieldErrors.addressLandmark}</span>
+                  <span className="block text-[11px] text-red-700 dark:text-red-400 mt-1">{fieldErrors.addressLandmark}</span>
                 )}
               </label>
 
               <div className="space-y-2">
-                <span className="block text-xs font-medium text-slate-700">Créneau souhaité</span>
+                <span className="block text-xs font-medium text-slate-700 dark:text-neutral-300">Créneau souhaité</span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {DELIVERY_SLOT_OPTIONS.map((opt) => (
                     <button
@@ -698,14 +702,14 @@ export function CheckoutView({
                       onClick={() => setDeliverySlot(opt.value)}
                       className={`p-3 rounded-md border text-left transition-colors ${
                         deliverySlot === opt.value
-                          ? 'border-slate-900 bg-slate-900 text-white'
-                          : 'border-slate-300 bg-white text-slate-800 hover:border-slate-500'
+                          ? 'border-slate-900 bg-slate-900 text-white dark:border-teal-600 dark:bg-teal-600'
+                          : 'border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-slate-800 dark:text-neutral-200 hover:border-slate-500 dark:hover:border-neutral-500'
                       }`}
                     >
                       <span className="block text-xs font-semibold">{opt.label}</span>
                       <span
                         className={`block text-[11px] mt-0.5 ${
-                          deliverySlot === opt.value ? 'text-slate-300' : 'text-slate-500'
+                          deliverySlot === opt.value ? 'text-white/80' : 'text-slate-500 dark:text-neutral-400'
                         }`}
                       >
                         {opt.detail}
@@ -715,7 +719,7 @@ export function CheckoutView({
                 </div>
               </div>
 
-              <label className="block text-xs font-medium text-slate-700">
+              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
                 Instructions pour le livreur (optionnel)
                 <textarea
                   rows={2}
@@ -723,12 +727,12 @@ export function CheckoutView({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Étage, numéro de porte, personne à prévenir..."
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  className="mt-1 w-full rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-3 py-2 text-sm text-slate-900 dark:text-neutral-100 placeholder:text-slate-400 dark:placeholder:text-neutral-500"
                 />
               </label>
 
               {formError && (
-                <div className="p-3 rounded-md bg-red-50 border border-red-200 text-xs text-red-700">
+                <div className="p-3 rounded-md bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/70 text-xs text-red-700 dark:text-red-300">
                   {formError}
                 </div>
               )}
@@ -738,7 +742,7 @@ export function CheckoutView({
                   type="button"
                   disabled={hasBlockingIssues}
                   onClick={handleNextStep}
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-md bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-md bg-slate-900 dark:bg-teal-600 text-white text-sm font-medium hover:bg-slate-800 dark:hover:bg-teal-500 disabled:opacity-50"
                 >
                   Choisir le paiement
                   <ArrowRight className="w-4 h-4" />
@@ -750,9 +754,9 @@ export function CheckoutView({
           {/* ÉTAPE 2 : PAIEMENT (ESPÈCES À LA LIVRAISON PRIORITAIRE) */}
           {step === 2 && (
             <div className="space-y-5">
-              <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-                <Banknote className="w-4 h-4 text-teal-700" />
-                <h2 className="text-sm font-semibold text-slate-900">2. Mode de paiement</h2>
+              <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-neutral-800">
+                <Banknote className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-neutral-100">2. Mode de paiement</h2>
               </div>
 
               <div className="space-y-2.5">
@@ -770,20 +774,20 @@ export function CheckoutView({
                       }}
                       className={`w-full p-4 rounded-md border text-left transition-colors flex items-start justify-between gap-3 ${
                         selected
-                          ? 'border-slate-900 bg-slate-50'
-                          : 'border-slate-300 bg-white hover:border-slate-500'
+                          ? 'border-slate-900 dark:border-teal-500 bg-slate-50 dark:bg-teal-950/30'
+                          : 'border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 hover:border-slate-500 dark:hover:border-neutral-500'
                       }`}
                     >
                       <div>
-                        <p className="text-sm font-semibold text-slate-900">
+                        <p className="text-sm font-semibold text-slate-900 dark:text-neutral-100">
                           {PAYMENT_METHOD_LABELS[m]}
                           {isCod && (
-                            <span className="ml-2 text-[11px] font-medium text-teal-800">
+                            <span className="ml-2 text-[11px] font-medium text-teal-800 dark:text-teal-400">
                               Recommandé
                             </span>
                           )}
                         </p>
-                        <p className="text-xs text-slate-600 mt-0.5">
+                        <p className="text-xs text-slate-600 dark:text-neutral-400 mt-0.5">
                           {isCod
                             ? 'Payez en espèces directement au livreur après vérification de votre colis.'
                             : 'Aucun débit immédiat : les instructions vous sont transmises après confirmation de stock.'}
@@ -791,7 +795,9 @@ export function CheckoutView({
                       </div>
                       <span
                         className={`w-4 h-4 rounded-full border shrink-0 mt-1 flex items-center justify-center ${
-                          selected ? 'border-slate-900 bg-slate-900' : 'border-slate-400'
+                          selected
+                            ? 'border-slate-900 bg-slate-900 dark:border-teal-500 dark:bg-teal-500'
+                            : 'border-slate-400 dark:border-neutral-600'
                         }`}
                       >
                         {selected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
@@ -803,12 +809,12 @@ export function CheckoutView({
 
               {/* Module monnaie pour paiement en espèces */}
               {paymentMethod === 'COD' && (
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-4">
+                <div className="bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-lg p-4 space-y-4">
                   <div>
-                    <p className="text-xs font-semibold text-slate-900">
+                    <p className="text-xs font-semibold text-slate-900 dark:text-neutral-100">
                       Préparation de la monnaie (optionnel)
                     </p>
-                    <p className="text-[11px] text-slate-600 mt-0.5">
+                    <p className="text-[11px] text-slate-600 dark:text-neutral-400 mt-0.5">
                       Indiquez avec quel billet vous paierez {formatXOF(total)} afin que le livreur prévoie la monnaie.
                     </p>
                   </div>
@@ -823,8 +829,8 @@ export function CheckoutView({
                       }}
                       className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
                         cashMode === 'EXACT'
-                          ? 'bg-slate-900 text-white border-slate-900'
-                          : 'bg-white text-slate-700 border-slate-300 hover:border-slate-500'
+                          ? 'bg-slate-900 dark:bg-teal-600 text-white border-slate-900 dark:border-teal-600'
+                          : 'bg-white dark:bg-neutral-900 text-slate-700 dark:text-neutral-300 border-slate-300 dark:border-neutral-700 hover:border-slate-500'
                       }`}
                     >
                       J’ai le montant exact
@@ -837,8 +843,8 @@ export function CheckoutView({
                       }}
                       className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
                         cashMode === 'CHANGE'
-                          ? 'bg-slate-900 text-white border-slate-900'
-                          : 'bg-white text-slate-700 border-slate-300 hover:border-slate-500'
+                          ? 'bg-slate-900 dark:bg-teal-600 text-white border-slate-900 dark:border-teal-600'
+                          : 'bg-white dark:bg-neutral-900 text-slate-700 dark:text-neutral-300 border-slate-300 dark:border-neutral-700 hover:border-slate-500'
                       }`}
                     >
                       J’aurai besoin de monnaie
@@ -860,8 +866,8 @@ export function CheckoutView({
                               }}
                               className={`px-2.5 py-1 rounded border text-xs font-mono font-tabular ${
                                 parsedCashTendered === amt
-                                  ? 'border-teal-700 bg-teal-50 text-teal-900 font-semibold'
-                                  : 'border-slate-300 bg-white text-slate-700 hover:border-slate-500'
+                                  ? 'border-teal-700 dark:border-teal-500 bg-teal-50 dark:bg-teal-950/60 text-teal-900 dark:text-teal-300 font-semibold'
+                                  : 'border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-slate-700 dark:text-neutral-300 hover:border-slate-500'
                               }`}
                             >
                               {formatXOF(amt)}
@@ -869,7 +875,7 @@ export function CheckoutView({
                           ))}
                       </div>
 
-                      <label className="block text-xs font-medium text-slate-700">
+                      <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
                         Billet ou montant remis (FCFA)
                         <input
                           type="number"
@@ -882,19 +888,19 @@ export function CheckoutView({
                             clearFieldError('cashTenderedXof');
                           }}
                           placeholder={`Minimum ${total}`}
-                          className={`mt-1 w-full sm:w-56 rounded-md border bg-white px-3 py-2 text-sm font-mono font-tabular text-slate-900 ${
-                            fieldErrors.cashTenderedXof ? 'border-red-500' : 'border-slate-300'
+                          className={`mt-1 w-full sm:w-56 rounded-md border bg-white dark:bg-neutral-900 px-3 py-2 text-sm font-mono font-tabular text-slate-900 dark:text-neutral-100 ${
+                            fieldErrors.cashTenderedXof ? 'border-red-500' : 'border-slate-300 dark:border-neutral-700'
                           }`}
                         />
                         {fieldErrors.cashTenderedXof && (
-                          <span className="block text-[11px] text-red-700 mt-1">
+                          <span className="block text-[11px] text-red-700 dark:text-red-400 mt-1">
                             {fieldErrors.cashTenderedXof}
                           </span>
                         )}
                       </label>
 
                       {changeDueXof !== null && (
-                        <p className="text-xs text-emerald-800 font-medium">
+                        <p className="text-xs text-emerald-800 dark:text-emerald-400 font-medium">
                           Monnaie à prévoir par le livreur :{' '}
                           <span className="font-mono font-tabular font-bold">{formatXOF(changeDueXof)}</span>
                         </p>
@@ -905,7 +911,7 @@ export function CheckoutView({
               )}
 
               {formError && (
-                <div className="p-3 rounded-md bg-red-50 border border-red-200 text-xs text-red-700">
+                <div className="p-3 rounded-md bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/70 text-xs text-red-700 dark:text-red-300">
                   {formError}
                 </div>
               )}
@@ -914,7 +920,7 @@ export function CheckoutView({
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-800 hover:bg-slate-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-xs font-medium text-slate-800 dark:text-neutral-200 hover:bg-slate-50 dark:hover:bg-neutral-800"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   Modifier la livraison
@@ -923,7 +929,7 @@ export function CheckoutView({
                   type="button"
                   disabled={hasBlockingIssues}
                   onClick={handleNextStep}
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-md bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-md bg-slate-900 dark:bg-teal-600 text-white text-sm font-medium hover:bg-slate-800 dark:hover:bg-teal-500 disabled:opacity-50"
                 >
                   Vérifier la commande
                   <ArrowRight className="w-4 h-4" />
@@ -935,64 +941,64 @@ export function CheckoutView({
           {/* ÉTAPE 3 : RÉCAPITULATIF & VALIDATION FINALE */}
           {step === 3 && (
             <div className="space-y-5">
-              <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-                <ShieldCheck className="w-4 h-4 text-teal-700" />
-                <h2 className="text-sm font-semibold text-slate-900">3. Validation finale</h2>
+              <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-neutral-800">
+                <ShieldCheck className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-neutral-100">3. Validation finale</h2>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
+                <div className="p-4 rounded-lg bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-900">Livraison à domicile</span>
+                    <span className="font-semibold text-slate-900 dark:text-neutral-100">Livraison à domicile</span>
                     <button
                       type="button"
                       onClick={() => setStep(1)}
-                      className="text-teal-800 hover:underline font-medium"
+                      className="text-teal-800 dark:text-teal-400 hover:underline font-medium"
                     >
                       Modifier
                     </button>
                   </div>
-                  <p className="text-slate-900 font-medium">{customerName}</p>
-                  <p className="font-mono text-slate-600">
+                  <p className="text-slate-900 dark:text-neutral-100 font-medium">{customerName}</p>
+                  <p className="font-mono text-slate-600 dark:text-neutral-400">
                     {validateIvoryCoastPhone(customerPhone).normalized || customerPhone}
                   </p>
-                  <p className="text-slate-600">
+                  <p className="text-slate-600 dark:text-neutral-400">
                     {commune} — {addressLandmark}
                   </p>
-                  <p className="text-slate-500">Créneau : {slotLabel}</p>
-                  {notes.trim() && <p className="text-slate-500 italic">Note : {notes.trim()}</p>}
+                  <p className="text-slate-500 dark:text-neutral-500">Créneau : {slotLabel}</p>
+                  {notes.trim() && <p className="text-slate-500 dark:text-neutral-500 italic">Note : {notes.trim()}</p>}
                 </div>
 
-                <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
+                <div className="p-4 rounded-lg bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-900">Paiement</span>
+                    <span className="font-semibold text-slate-900 dark:text-neutral-100">Paiement</span>
                     <button
                       type="button"
                       onClick={() => setStep(2)}
-                      className="text-teal-800 hover:underline font-medium"
+                      className="text-teal-800 dark:text-teal-400 hover:underline font-medium"
                     >
                       Modifier
                     </button>
                   </div>
-                  <p className="text-slate-900 font-medium">{PAYMENT_METHOD_LABELS[paymentMethod]}</p>
+                  <p className="text-slate-900 dark:text-neutral-100 font-medium">{PAYMENT_METHOD_LABELS[paymentMethod]}</p>
                   {paymentMethod === 'COD' ? (
-                    <p className="text-slate-600">
+                    <p className="text-slate-600 dark:text-neutral-400">
                       {cashMode === 'CHANGE' && parsedCashTendered && changeDueXof !== null
                         ? `Billet prévu : ${formatXOF(parsedCashTendered)} (monnaie : ${formatXOF(changeDueXof)})`
                         : 'Montant exact prévu à la remise du colis'}
                     </p>
                   ) : (
-                    <p className="text-slate-600">
+                    <p className="text-slate-600 dark:text-neutral-400">
                       Instructions envoyées après confirmation de disponibilité.
                     </p>
                   )}
-                  <p className="text-slate-500">
+                  <p className="text-slate-500 dark:text-neutral-500">
                     {parcelCount} colis · Délai estimé {selectedZone?.estimatedDelayLabel || '24 h'}
                   </p>
                 </div>
               </div>
 
-              <label className="flex items-start gap-3 p-4 rounded-lg border border-slate-200 bg-white cursor-pointer hover:border-slate-400">
+              <label className="flex items-start gap-3 p-4 rounded-lg border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 cursor-pointer hover:border-slate-400 dark:hover:border-neutral-600">
                 <input
                   type="checkbox"
                   checked={acceptDeliveryTerms}
@@ -1000,18 +1006,18 @@ export function CheckoutView({
                     setAcceptDeliveryTerms(e.target.checked);
                     clearFieldError('acceptDeliveryTerms');
                   }}
-                  className="mt-0.5 w-4 h-4 accent-slate-900 rounded"
+                  className="mt-0.5 w-4 h-4 accent-slate-900 dark:accent-teal-500 rounded"
                 />
-                <span className="text-xs text-slate-700 leading-relaxed">
-                  Je confirme que mon numéro de téléphone et mon adresse à <strong>{commune}</strong> sont exacts, et je serai joignable pour confirmer la disponibilité et réceptionner le colis.
+                <span className="text-xs text-slate-700 dark:text-neutral-300 leading-relaxed">
+                  Je confirme que mon numéro de téléphone et mon adresse à <strong className="text-slate-900 dark:text-neutral-100">{commune}</strong> sont exacts, et je serai joignable pour confirmer la disponibilité et réceptionner le colis.
                 </span>
               </label>
               {fieldErrors.acceptDeliveryTerms && (
-                <p className="text-[11px] text-red-700">{fieldErrors.acceptDeliveryTerms}</p>
+                <p className="text-[11px] text-red-700 dark:text-red-400">{fieldErrors.acceptDeliveryTerms}</p>
               )}
 
               {formError && (
-                <div className="p-3 rounded-md bg-red-50 border border-red-200 text-xs text-red-700">
+                <div className="p-3 rounded-md bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/70 text-xs text-red-700 dark:text-red-300">
                   {formError}
                 </div>
               )}
@@ -1020,7 +1026,7 @@ export function CheckoutView({
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-800 hover:bg-slate-50"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-xs font-medium text-slate-800 dark:text-neutral-200 hover:bg-slate-50 dark:hover:bg-neutral-800"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   Retour
@@ -1028,7 +1034,7 @@ export function CheckoutView({
                 <button
                   type="submit"
                   disabled={submitting || quoting || hasBlockingIssues}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-md bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-md bg-slate-900 dark:bg-teal-600 text-white text-sm font-medium hover:bg-slate-800 dark:hover:bg-teal-500 disabled:opacity-50"
                 >
                   {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                   {submitting
@@ -1041,15 +1047,15 @@ export function CheckoutView({
         </div>
 
         {/* Colonne récapitulatif dynamique */}
-        <aside className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-6 space-y-5 lg:sticky lg:top-24">
+        <aside className="lg:col-span-5 bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-lg p-6 space-y-5 lg:sticky lg:top-24">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-slate-900">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-neutral-100">
               Votre panier ({items.reduce((s, i) => s + i.quantity, 0)})
             </h2>
-            {quoting && <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-700" />}
+            {quoting && <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-700 dark:text-teal-400" />}
           </div>
 
-          <div className="divide-y divide-slate-100 text-sm max-h-72 overflow-y-auto pr-1">
+          <div className="divide-y divide-slate-100 dark:divide-neutral-800 text-sm max-h-72 overflow-y-auto pr-1">
             {items.map((item) => {
               const qLine = quote?.lines.find(
                 (l) => l.productId === item.productId && l.variantLabel === item.variantLabel
@@ -1064,12 +1070,12 @@ export function CheckoutView({
                 <div key={`${item.productId}::${item.variantLabel}`} className="py-3 space-y-2">
                   <div className="flex justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-medium text-slate-900 truncate">{item.name}</p>
-                      <p className="text-xs text-slate-500">{item.variantLabel}</p>
+                      <p className="font-medium text-slate-900 dark:text-neutral-100 truncate">{item.name}</p>
+                      <p className="text-xs text-slate-500 dark:text-neutral-400">{item.variantLabel}</p>
                     </div>
                     <span
                       className={`font-mono font-tabular shrink-0 ${
-                        isBlocked ? 'text-slate-400 line-through' : 'text-slate-900'
+                        isBlocked ? 'text-slate-400 dark:text-neutral-500 line-through' : 'text-slate-900 dark:text-neutral-100'
                       }`}
                     >
                       {formatXOF(unitPrice * item.quantity)}
@@ -1077,29 +1083,29 @@ export function CheckoutView({
                   </div>
 
                   {qLine?.message && (
-                    <p className={`text-[11px] ${isBlocked ? 'text-red-700 font-medium' : 'text-amber-700'}`}>
+                    <p className={`text-[11px] ${isBlocked ? 'text-red-700 dark:text-red-400 font-medium' : 'text-amber-700 dark:text-amber-400'}`}>
                       {qLine.message}
                     </p>
                   )}
 
                   <div className="flex items-center justify-between">
-                    <div className="inline-flex items-center border border-slate-200 rounded bg-slate-50">
+                    <div className="inline-flex items-center border border-slate-200 dark:border-neutral-700 rounded bg-slate-50 dark:bg-neutral-950">
                       <button
                         type="button"
                         onClick={() => onUpdateQty(item.productId, item.variantLabel, item.quantity - 1)}
-                        className="p-1 text-slate-600 hover:text-slate-900"
+                        className="p-1 text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white"
                         aria-label="Diminuer la quantité"
                       >
                         <Minus className="w-3 h-3" />
                       </button>
-                      <span className="font-mono font-tabular text-xs w-6 text-center">
+                      <span className="font-mono font-tabular text-xs w-6 text-center text-slate-900 dark:text-neutral-100">
                         {item.quantity}
                       </span>
                       <button
                         type="button"
                         disabled={item.quantity >= 20}
                         onClick={() => onUpdateQty(item.productId, item.variantLabel, item.quantity + 1)}
-                        className="p-1 text-slate-600 hover:text-slate-900 disabled:opacity-40"
+                        className="p-1 text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white disabled:opacity-40"
                         aria-label="Augmenter la quantité"
                       >
                         <Plus className="w-3 h-3" />
@@ -1108,7 +1114,7 @@ export function CheckoutView({
                     <button
                       type="button"
                       onClick={() => onRemoveItem(item.productId, item.variantLabel)}
-                      className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-red-700"
+                      className="inline-flex items-center gap-1 text-[11px] text-slate-400 dark:text-neutral-500 hover:text-red-700 dark:hover:text-red-400"
                     >
                       <Trash2 className="w-3 h-3" />
                       Retirer
@@ -1119,29 +1125,29 @@ export function CheckoutView({
             })}
           </div>
 
-          <div className="border-t border-slate-200 pt-4 space-y-2 text-sm">
-            <div className="flex justify-between text-slate-600">
+          <div className="border-t border-slate-200 dark:border-neutral-800 pt-4 space-y-2 text-sm">
+            <div className="flex justify-between text-slate-600 dark:text-neutral-400">
               <span>Sous-total articles</span>
-              <span className="font-mono font-tabular">{formatXOF(subtotal)}</span>
+              <span className="font-mono font-tabular text-slate-900 dark:text-neutral-100">{formatXOF(subtotal)}</span>
             </div>
-            <div className="flex justify-between text-slate-600">
+            <div className="flex justify-between text-slate-600 dark:text-neutral-400">
               <span>
                 Livraison ({commune}
                 {shippingRule === 'PER_SUBORDER' && parcelCount > 1 ? ` × ${parcelCount}` : ''})
               </span>
-              <span className="font-mono font-tabular">{formatXOF(deliveryFee)}</span>
+              <span className="font-mono font-tabular text-slate-900 dark:text-neutral-100">{formatXOF(deliveryFee)}</span>
             </div>
             {shippingRule === 'PER_SUBORDER' && parcelCount > 1 && (
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 dark:text-neutral-400">
                 Calculé sur {parcelCount} colis distincts pour une transparence totale sur les trajets.
               </p>
             )}
-            <div className="flex justify-between font-bold text-slate-900 text-base pt-2 border-t border-slate-100">
+            <div className="flex justify-between font-bold text-slate-900 dark:text-neutral-100 text-base pt-2 border-t border-slate-100 dark:border-neutral-800">
               <span>Total à payer</span>
               <span className="font-mono font-tabular">{formatXOF(total)}</span>
             </div>
             {paymentMethod === 'COD' && changeDueXof !== null && (
-              <div className="flex justify-between text-xs text-emerald-800 pt-1">
+              <div className="flex justify-between text-xs text-emerald-800 dark:text-emerald-400 pt-1">
                 <span>Monnaie à prévoir (sur {formatXOF(parsedCashTendered!)})</span>
                 <span className="font-mono font-tabular font-semibold">{formatXOF(changeDueXof)}</span>
               </div>

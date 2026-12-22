@@ -37,14 +37,14 @@ export function CustomerAvatar({
         src={avatarDataUrl}
         alt={`Avatar de ${fullName}`}
         onError={() => setImgError(true)}
-        className={`${dims} rounded-full object-cover border border-slate-200 bg-slate-100 shrink-0`}
+        className={`${dims} rounded-full object-cover border border-slate-200 dark:border-neutral-700 bg-slate-100 dark:bg-neutral-800 shrink-0`}
       />
     );
   }
 
   return (
     <span
-      className={`${dims} rounded-full bg-slate-900 text-white font-semibold inline-flex items-center justify-center shrink-0 select-none`}
+      className={`${dims} rounded-full bg-slate-900 dark:bg-teal-700 text-white font-semibold inline-flex items-center justify-center shrink-0 select-none`}
       aria-hidden="true"
     >
       {getInitials(fullName)}

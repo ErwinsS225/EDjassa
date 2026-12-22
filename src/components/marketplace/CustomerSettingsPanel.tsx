@@ -193,7 +193,7 @@ export function CustomerSettingsPanel({
   return (
     <div className="space-y-6">
       {/* Bloc Avatar */}
-      <section className="bg-white border border-slate-200 rounded-lg p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+      <section className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-lg p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
         <div className="flex items-center gap-4">
           <CustomerAvatar
             fullName={customer.fullName}
@@ -201,8 +201,8 @@ export function CustomerSettingsPanel({
             size="lg"
           />
           <div className="space-y-1">
-            <h2 className="text-sm font-semibold text-slate-900">Photo de profil</h2>
-            <p className="text-xs text-slate-500">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-neutral-100">Photo de profil</h2>
+            <p className="text-xs text-slate-500 dark:text-neutral-400">
               JPEG, PNG ou WebP · Redimensionnée automatiquement (256 × 256 px).
             </p>
           </div>
@@ -220,7 +220,7 @@ export function CustomerSettingsPanel({
             type="button"
             disabled={uploadingAvatar}
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-xs font-medium text-slate-900 dark:text-neutral-100 hover:bg-slate-50 dark:hover:bg-neutral-800 disabled:opacity-50"
           >
             {uploadingAvatar ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -234,7 +234,7 @@ export function CustomerSettingsPanel({
               type="button"
               disabled={uploadingAvatar}
               onClick={handleRemoveAvatar}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-slate-200 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-slate-200 dark:border-neutral-700 text-xs text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50"
             >
               <Trash2 className="w-3.5 h-3.5" />
               Retirer
@@ -246,15 +246,15 @@ export function CustomerSettingsPanel({
       {/* Formulaire Profil & Adresse & Préférences */}
       <form
         onSubmit={handleSaveProfile}
-        className="bg-white border border-slate-200 rounded-lg p-6 space-y-6"
+        className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-lg p-6 space-y-6"
       >
         <div className="space-y-4">
-          <h2 className="text-sm font-semibold text-slate-900 border-b border-slate-100 pb-3">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-neutral-100 border-b border-slate-100 dark:border-neutral-800 pb-3">
             Coordonnées & livraison par défaut
           </h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
               Nom complet
               <input
                 type="text"
@@ -263,16 +263,16 @@ export function CustomerSettingsPanel({
                   setFullName(e.target.value);
                   setProfileSaved(false);
                 }}
-                className={`mt-1 w-full rounded-md border px-3 py-2 text-sm text-slate-900 ${
-                  profileErrors.fullName ? 'border-red-500' : 'border-slate-300'
+                className={`mt-1 w-full rounded-md border px-3 py-2 text-sm text-slate-900 dark:text-neutral-100 bg-white dark:bg-neutral-950 ${
+                  profileErrors.fullName ? 'border-red-500' : 'border-slate-300 dark:border-neutral-700'
                 }`}
               />
               {profileErrors.fullName && (
-                <span className="block text-[11px] text-red-700 mt-1">{profileErrors.fullName}</span>
+                <span className="block text-[11px] text-red-700 dark:text-red-400 mt-1">{profileErrors.fullName}</span>
               )}
             </label>
 
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
               Téléphone (+225)
               <input
                 type="tel"
@@ -281,28 +281,28 @@ export function CustomerSettingsPanel({
                   setPhone(e.target.value);
                   setProfileSaved(false);
                 }}
-                className={`mt-1 w-full rounded-md border px-3 py-2 text-sm font-mono text-slate-900 ${
-                  profileErrors.phone ? 'border-red-500' : 'border-slate-300'
+                className={`mt-1 w-full rounded-md border px-3 py-2 text-sm font-mono text-slate-900 dark:text-neutral-100 bg-white dark:bg-neutral-950 ${
+                  profileErrors.phone ? 'border-red-500' : 'border-slate-300 dark:border-neutral-700'
                 }`}
               />
               {profileErrors.phone && (
-                <span className="block text-[11px] text-red-700 mt-1">{profileErrors.phone}</span>
+                <span className="block text-[11px] text-red-700 dark:text-red-400 mt-1">{profileErrors.phone}</span>
               )}
             </label>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
               Adresse e-mail
               <input
                 type="email"
                 value={customer.email}
                 disabled
-                className="mt-1 w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500 cursor-not-allowed"
+                className="mt-1 w-full rounded-md border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-950/60 px-3 py-2 text-sm text-slate-500 dark:text-neutral-500 cursor-not-allowed"
               />
             </label>
 
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
               Commune par défaut (Abidjan)
               <select
                 value={commune}
@@ -310,7 +310,7 @@ export function CustomerSettingsPanel({
                   setCommune(e.target.value);
                   setProfileSaved(false);
                 }}
-                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                className="mt-1 w-full rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-3 py-2 text-sm text-slate-900 dark:text-neutral-100"
               >
                 {zones.map((z) => (
                   <option key={z.id} value={z.commune}>
@@ -321,7 +321,7 @@ export function CustomerSettingsPanel({
             </label>
           </div>
 
-          <label className="block text-xs font-medium text-slate-700">
+          <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
             Quartier & repère par défaut
             <input
               type="text"
@@ -331,15 +331,15 @@ export function CustomerSettingsPanel({
                 setProfileSaved(false);
               }}
               placeholder="Ex : Angré 8e tranche, face à la pharmacie des Perles"
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              className="mt-1 w-full rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-3 py-2 text-sm text-slate-900 dark:text-neutral-100 placeholder:text-slate-400 dark:placeholder:text-neutral-500"
             />
           </label>
         </div>
 
         {/* Préférences de notifications */}
-        <div className="space-y-3 pt-4 border-t border-slate-100">
-          <h2 className="text-sm font-semibold text-slate-900">Préférences de notifications</h2>
-          <label className="flex items-start gap-3 text-xs text-slate-700 cursor-pointer">
+        <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-neutral-800">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-neutral-100">Préférences de notifications</h2>
+          <label className="flex items-start gap-3 text-xs text-slate-700 dark:text-neutral-300 cursor-pointer">
             <input
               type="checkbox"
               checked={prefs.orderUpdates}
@@ -347,14 +347,14 @@ export function CustomerSettingsPanel({
                 setPrefs((p) => ({ ...p, orderUpdates: e.target.checked }));
                 setProfileSaved(false);
               }}
-              className="mt-0.5 w-4 h-4 accent-slate-900 rounded"
+              className="mt-0.5 w-4 h-4 accent-slate-900 dark:accent-teal-500 rounded"
             />
             <span>
-              <strong className="text-slate-900 block">Suivi des commandes</strong>
+              <strong className="text-slate-900 dark:text-neutral-100 block">Suivi des commandes</strong>
               Alertes à chaque changement de statut (vérification stock, expédition, livraison).
             </span>
           </label>
-          <label className="flex items-start gap-3 text-xs text-slate-700 cursor-pointer">
+          <label className="flex items-start gap-3 text-xs text-slate-700 dark:text-neutral-300 cursor-pointer">
             <input
               type="checkbox"
               checked={prefs.whatsappAlerts}
@@ -362,14 +362,14 @@ export function CustomerSettingsPanel({
                 setPrefs((p) => ({ ...p, whatsappAlerts: e.target.checked }));
                 setProfileSaved(false);
               }}
-              className="mt-0.5 w-4 h-4 accent-slate-900 rounded"
+              className="mt-0.5 w-4 h-4 accent-slate-900 dark:accent-teal-500 rounded"
             />
             <span>
-              <strong className="text-slate-900 block">Alertes WhatsApp / Appel (+225)</strong>
+              <strong className="text-slate-900 dark:text-neutral-100 block">Alertes WhatsApp / Appel (+225)</strong>
               Autoriser le livreur et le support à vous contacter pour confirmer votre créneau.
             </span>
           </label>
-          <label className="flex items-start gap-3 text-xs text-slate-700 cursor-pointer">
+          <label className="flex items-start gap-3 text-xs text-slate-700 dark:text-neutral-300 cursor-pointer">
             <input
               type="checkbox"
               checked={prefs.arrivals}
@@ -377,18 +377,18 @@ export function CustomerSettingsPanel({
                 setPrefs((p) => ({ ...p, arrivals: e.target.checked }));
                 setProfileSaved(false);
               }}
-              className="mt-0.5 w-4 h-4 accent-slate-900 rounded"
+              className="mt-0.5 w-4 h-4 accent-slate-900 dark:accent-teal-500 rounded"
             />
             <span>
-              <strong className="text-slate-900 block">Nouveaux arrivages</strong>
+              <strong className="text-slate-900 dark:text-neutral-100 block">Nouveaux arrivages</strong>
               Recevoir les notifications sur les nouveautés publiées et retours en stock.
             </span>
           </label>
         </div>
 
-        <div className="flex items-center justify-between gap-4 pt-2 border-t border-slate-100">
+        <div className="flex items-center justify-between gap-4 pt-2 border-t border-slate-100 dark:border-neutral-800">
           {profileSaved ? (
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
               <CheckCircle2 className="w-4 h-4" />
               Modifications enregistrées
             </span>
@@ -398,7 +398,7 @@ export function CustomerSettingsPanel({
           <button
             type="submit"
             disabled={savingProfile}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-slate-900 dark:bg-teal-600 text-white text-xs font-medium hover:bg-slate-800 dark:hover:bg-teal-500 disabled:opacity-50"
           >
             {savingProfile && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             Enregistrer les paramètres
@@ -409,15 +409,15 @@ export function CustomerSettingsPanel({
       {/* Sécurité / Changement mot de passe */}
       <form
         onSubmit={handleChangePassword}
-        className="bg-white border border-slate-200 rounded-lg p-6 space-y-4"
+        className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-lg p-6 space-y-4"
       >
-        <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-          <Lock className="w-4 h-4 text-teal-700" />
-          <h2 className="text-sm font-semibold text-slate-900">Sécurité & mot de passe</h2>
+        <div className="flex items-center gap-2 border-b border-slate-100 dark:border-neutral-800 pb-3">
+          <Lock className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-neutral-100">Sécurité & mot de passe</h2>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <label className="block text-xs font-medium text-slate-700">
+          <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
             Mot de passe actuel
             <input
               type="password"
@@ -427,10 +427,10 @@ export function CustomerSettingsPanel({
                 setCurrentPassword(e.target.value);
                 setPasswordError(null);
               }}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              className="mt-1 w-full rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-3 py-2 text-sm text-slate-900 dark:text-neutral-100"
             />
           </label>
-          <label className="block text-xs font-medium text-slate-700">
+          <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
             Nouveau mot de passe
             <input
               type="password"
@@ -441,10 +441,10 @@ export function CustomerSettingsPanel({
                 setPasswordError(null);
               }}
               placeholder="8 caractères min."
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              className="mt-1 w-full rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-3 py-2 text-sm text-slate-900 dark:text-neutral-100 placeholder:text-slate-400 dark:placeholder:text-neutral-500"
             />
           </label>
-          <label className="block text-xs font-medium text-slate-700">
+          <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
             Confirmer
             <input
               type="password"
@@ -454,14 +454,14 @@ export function CustomerSettingsPanel({
                 setConfirmPassword(e.target.value);
                 setPasswordError(null);
               }}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              className="mt-1 w-full rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-3 py-2 text-sm text-slate-900 dark:text-neutral-100"
             />
           </label>
         </div>
 
-        {passwordError && <p className="text-xs text-red-700">{passwordError}</p>}
+        {passwordError && <p className="text-xs text-red-700 dark:text-red-400">{passwordError}</p>}
         {passwordSaved && (
-          <p className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+          <p className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
             <CheckCircle2 className="w-4 h-4" />
             Mot de passe mis à jour.
           </p>
@@ -471,7 +471,7 @@ export function CustomerSettingsPanel({
           <button
             type="submit"
             disabled={savingPassword}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-xs font-medium text-slate-900 dark:text-neutral-100 hover:bg-slate-50 dark:hover:bg-neutral-800 disabled:opacity-50"
           >
             {savingPassword && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             Modifier le mot de passe
