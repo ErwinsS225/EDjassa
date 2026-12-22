@@ -17,6 +17,12 @@ import {
   updateCustomerProfile,
   verifyCustomerCredentials,
 } from '../lib/customerAuth.ts';
+import {
+  deleteCustomerReview,
+  getAllProductReviewSummaries,
+  getProductReviewsPayload,
+  upsertCustomerReview,
+} from '../lib/reviews.ts';
 
 export const storefrontRouter = express.Router();
 
@@ -81,11 +87,13 @@ function computePublicAvailability(productId: string, state: ReturnType<typeof l
 storefrontRouter.get('/catalog', (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const state = loadState();
+  const reviewSummaries = getAllProductReviewSummaries();
   const publishedProducts = state.products
     .filter((p) => p.publicationStatus === 'PUBLISHED')
     .map((p) => {
       const cat = state.categories.find((c) => c.id === p.categoryId);
       const { availability, estimatedDelayHours } = computePublicAvailability(p.id, state);
+      const revSummary = reviewSummaries.get(p.id);
       // Projection publique stricte : JAMAIS de prix d'achat, fournisseur ou marge
       return {
         id: p.id,
@@ -106,6 +114,8 @@ storefrontRouter.get('/catalog', (_req, res) => {
         imageUrl: p.imageAuthorized ? p.imageUrl : null,
         availability,
         estimatedDelayHours,
+        ratingAverage: revSummary?.averageRating ?? null,
+        reviewCount: revSummary?.reviewCount ?? 0,
         createdAt: p.createdAt,
       };
     });
@@ -1229,5 +1239,130 @@ storefrontRouter.post('/newsletter', (req, res) => {
     });
   } catch {
     res.status(500).json({ error: 'Inscription momentanément indisponible. Réessayez.' });
+  }
+});
+
+// =============================================================================
+// AVIS & NOTATIONS CLIENTS SUR LES PRODUITS PUBLIÉS
+// =============================================================================
+
+storefrontRouter.get('/products/:productId/reviews', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const productId = String(req.params.productId || '').trim();
+  const state = loadState();
+  const product = state.products.find(
+    (p) => p.id === productId && p.publicationStatus === 'PUBLISHED'
+  );
+  if (!product) {
+    res.status(404).json({ error: 'Produit introuvable.' });
+    return;
+  }
+
+  const viewer = extractBearerCustomer(req);
+  res.json(getProductReviewsPayload(productId, viewer?.id || null));
+});
+
+storefrontRouter.post('/products/:productId/reviews', (req, res) => {
+  const ip = req.ip || 'unknown';
+  if (!checkRateLimit(`sf-review:${ip}`)) {
+    res.status(429).json({ error: 'Trop de publications en peu de temps. Patientez quelques minutes.' });
+    return;
+  }
+
+  const customer = extractBearerCustomer(req);
+  if (!customer) {
+    res.status(401).json({
+      error: 'Connectez-vous ou créez un compte client pour publier un avis.',
+      code: 'AUTH_REQUIRED',
+    });
+    return;
+  }
+
+  const productId = String(req.params.productId || '').trim();
+  const state = loadState();
+  const product = state.products.find(
+    (p) => p.id === productId && p.publicationStatus === 'PUBLISHED'
+  );
+  if (!product) {
+    res.status(404).json({ error: 'Produit introuvable.' });
+    return;
+  }
+
+  const schema = z.object({
+    rating: z
+      .number()
+      .int('La note doit être un nombre entier entre 1 et 5.')
+      .min(1, 'Veuillez choisir entre 1 et 5 étoiles.')
+      .max(5, 'Veuillez choisir entre 1 et 5 étoiles.'),
+    title: z.string().trim().max(80, 'Le titre ne doit pas dépasser 80 caractères.').optional().default(''),
+    comment: z
+      .string()
+      .trim()
+      .min(10, 'Votre avis doit contenir au moins 10 caractères.')
+      .max(800, 'Votre avis ne doit pas dépasser 800 caractères.'),
+  });
+
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    const fieldErrors: Record<string, string> = {};
+    for (const issue of parsed.error.issues) {
+      const key = String(issue.path[0] || 'form');
+      if (!fieldErrors[key]) fieldErrors[key] = issue.message;
+    }
+    res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Veuillez vérifier votre avis.',
+      fieldErrors,
+    });
+    return;
+  }
+
+  try {
+    const result = upsertCustomerReview({
+      productId,
+      customerId: customer.id,
+      customerFullName: customer.fullName,
+      customerEmail: customer.email,
+      rating: parsed.data.rating,
+      title: parsed.data.title,
+      comment: parsed.data.comment,
+    });
+    res.status(result.updated ? 200 : 201).json({
+      ...result.payload,
+      updated: result.updated,
+    });
+  } catch {
+    res.status(500).json({ error: 'Impossible d’enregistrer votre avis pour le moment.' });
+  }
+});
+
+storefrontRouter.delete('/products/:productId/reviews/mine', (req, res) => {
+  const customer = extractBearerCustomer(req);
+  if (!customer) {
+    res.status(401).json({
+      error: 'Connectez-vous pour gérer vos avis.',
+      code: 'AUTH_REQUIRED',
+    });
+    return;
+  }
+
+  const productId = String(req.params.productId || '').trim();
+  const state = loadState();
+  const product = state.products.find(
+    (p) => p.id === productId && p.publicationStatus === 'PUBLISHED'
+  );
+  if (!product) {
+    res.status(404).json({ error: 'Produit introuvable.' });
+    return;
+  }
+
+  try {
+    const result = deleteCustomerReview(productId, customer.id);
+    if (!result.deleted) {
+      res.status(404).json({ error: 'Aucun avis à supprimer pour ce produit.' });
+      return;
+    }
+    res.json(result.payload);
+  } catch {
+    res.status(500).json({ error: 'Suppression momentanément indisponible.' });
   }
 });

@@ -21,6 +21,8 @@ export interface StorefrontProduct {
   imageUrl: string | null;
   availability: PublicAvailability;
   estimatedDelayHours: number | null;
+  ratingAverage: number | null;
+  reviewCount: number;
   createdAt: string;
 }
 
@@ -163,27 +165,31 @@ export const PUBLIC_AVAILABILITY_META: Record<
 > = {
   IN_STOCK: {
     label: 'En stock',
-    className: 'text-emerald-700',
-    badgeClassName: 'bg-emerald-50/95 text-emerald-800 border-emerald-200',
-    dotClassName: 'bg-emerald-600',
+    className: 'text-emerald-700 dark:text-emerald-400',
+    badgeClassName:
+      'bg-emerald-50/95 text-emerald-800 border-emerald-200 dark:bg-emerald-950/85 dark:text-emerald-300 dark:border-emerald-800/80',
+    dotClassName: 'bg-emerald-600 dark:bg-emerald-400',
   },
   LOW_STOCK: {
     label: 'Stock limité',
-    className: 'text-amber-700',
-    badgeClassName: 'bg-amber-50/95 text-amber-800 border-amber-200',
-    dotClassName: 'bg-amber-500',
+    className: 'text-amber-700 dark:text-amber-400',
+    badgeClassName:
+      'bg-amber-50/95 text-amber-800 border-amber-200 dark:bg-amber-950/85 dark:text-amber-300 dark:border-amber-800/80',
+    dotClassName: 'bg-amber-500 dark:bg-amber-400',
   },
   TO_CONFIRM: {
     label: 'À confirmer',
-    className: 'text-slate-600',
-    badgeClassName: 'bg-white/95 text-slate-700 border-slate-200',
-    dotClassName: 'bg-slate-400',
+    className: 'text-slate-600 dark:text-neutral-300',
+    badgeClassName:
+      'bg-white/95 text-slate-700 border-slate-200 dark:bg-neutral-900/90 dark:text-neutral-200 dark:border-neutral-700',
+    dotClassName: 'bg-slate-400 dark:bg-neutral-400',
   },
   OUT_OF_STOCK: {
     label: 'Rupture',
-    className: 'text-red-700',
-    badgeClassName: 'bg-red-50/95 text-red-800 border-red-200',
-    dotClassName: 'bg-red-600',
+    className: 'text-red-700 dark:text-red-400',
+    badgeClassName:
+      'bg-red-50/95 text-red-800 border-red-200 dark:bg-red-950/85 dark:text-red-300 dark:border-red-800/80',
+    dotClassName: 'bg-red-600 dark:bg-red-400',
   },
 };
 
@@ -245,6 +251,28 @@ export interface CustomerOrderSummary {
     quantity: number;
     lineTotalXof: number;
   }>;
+}
+
+export interface ProductReview {
+  id: string;
+  authorDisplayName: string;
+  rating: number;
+  title: string;
+  comment: string;
+  verifiedPurchase: boolean;
+  createdAt: string;
+  updatedAt: string;
+  isMine: boolean;
+}
+
+export interface ProductReviewsPayload {
+  productId: string;
+  averageRating: number | null;
+  reviewCount: number;
+  distribution: Record<1 | 2 | 3 | 4 | 5, number>;
+  reviews: ProductReview[];
+  myReview: ProductReview | null;
+  updated?: boolean;
 }
 
 let customerBearerToken: string | null = null;
@@ -399,5 +427,25 @@ export const storefrontApi = {
         method: 'POST',
         body: JSON.stringify(payload),
       }
+    ),
+  getProductReviews: (productId: string) =>
+    publicRequest<ProductReviewsPayload>(
+      `/api/v1/storefront/products/${encodeURIComponent(productId)}/reviews`
+    ),
+  submitProductReview: (
+    productId: string,
+    payload: { rating: number; title?: string; comment: string }
+  ) =>
+    publicRequest<ProductReviewsPayload>(
+      `/api/v1/storefront/products/${encodeURIComponent(productId)}/reviews`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+  deleteMyProductReview: (productId: string) =>
+    publicRequest<ProductReviewsPayload>(
+      `/api/v1/storefront/products/${encodeURIComponent(productId)}/reviews/mine`,
+      { method: 'DELETE' }
     ),
 };

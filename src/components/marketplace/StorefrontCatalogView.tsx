@@ -128,13 +128,13 @@ export function StorefrontCatalogView({
 
   const filterPanel = (
     <div className="space-y-6">
-      <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-        <h2 className="text-sm font-semibold text-slate-900">Filtres</h2>
+      <div className="flex items-center justify-between border-b border-slate-200 dark:border-neutral-800 pb-3">
+        <h2 className="text-sm font-semibold text-slate-900 dark:text-neutral-100">Filtres</h2>
         {activeFilterCount > 0 && (
           <button
             type="button"
             onClick={resetAllFilters}
-            className="inline-flex items-center gap-1 text-xs font-medium text-teal-800 hover:underline"
+            className="inline-flex items-center gap-1 text-xs font-medium text-teal-800 dark:text-teal-400 hover:underline"
           >
             <RotateCcw className="w-3 h-3" />
             Réinitialiser
@@ -144,19 +144,19 @@ export function StorefrontCatalogView({
 
       {/* Catégories */}
       <div className="space-y-2.5">
-        <h3 className="text-xs font-semibold text-slate-700">Catégories</h3>
+        <h3 className="text-xs font-semibold text-slate-700 dark:text-neutral-300">Catégories</h3>
         <div className="space-y-1">
           <button
             type="button"
             onClick={() => onSelectCategory('ALL')}
             className={`w-full flex items-center justify-between px-3 py-2 rounded-md text-xs transition-colors ${
               selectedCategory === 'ALL'
-                ? 'bg-slate-900 text-white font-medium'
-                : 'text-slate-700 hover:bg-slate-100'
+                ? 'bg-slate-900 dark:bg-teal-600 text-white font-medium'
+                : 'text-slate-700 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-800'
             }`}
           >
             <span>Toutes les catégories</span>
-            <span className={`font-mono font-tabular ${selectedCategory === 'ALL' ? 'text-slate-300' : 'text-slate-400'}`}>
+            <span className={`font-mono font-tabular ${selectedCategory === 'ALL' ? 'text-white/80' : 'text-slate-400 dark:text-neutral-500'}`}>
               {products.length}
             </span>
           </button>
@@ -167,12 +167,12 @@ export function StorefrontCatalogView({
               onClick={() => onSelectCategory(cat.id)}
               className={`w-full flex items-center justify-between px-3 py-2 rounded-md text-xs transition-colors ${
                 selectedCategory === cat.id
-                  ? 'bg-slate-900 text-white font-medium'
-                  : 'text-slate-700 hover:bg-slate-100'
+                  ? 'bg-slate-900 dark:bg-teal-600 text-white font-medium'
+                  : 'text-slate-700 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-800'
               }`}
             >
               <span className="truncate">{cat.name}</span>
-              <span className={`font-mono font-tabular ${selectedCategory === cat.id ? 'text-slate-300' : 'text-slate-400'}`}>
+              <span className={`font-mono font-tabular ${selectedCategory === cat.id ? 'text-white/80' : 'text-slate-400 dark:text-neutral-500'}`}>
                 {cat.productCount}
               </span>
             </button>
@@ -181,10 +181,10 @@ export function StorefrontCatalogView({
       </div>
 
       {/* Fourchette de prix en FCFA */}
-      <div className="space-y-3 pt-4 border-t border-slate-100">
+      <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-neutral-800">
         <div className="flex items-center justify-between">
-          <h3 className="text-xs font-semibold text-slate-700">Prix (FCFA)</h3>
-          <span className="text-[11px] font-mono font-tabular text-slate-400">
+          <h3 className="text-xs font-semibold text-slate-700 dark:text-neutral-300">Prix (FCFA)</h3>
+          <span className="text-[11px] font-mono font-tabular text-slate-400 dark:text-neutral-500">
             ≤ {formatXOF(sliderMaxValue)}
           </span>
         </div>
@@ -199,12 +199,12 @@ export function StorefrontCatalogView({
             const val = Number(e.target.value);
             setMaxPrice(val >= priceBounds.max ? '' : String(val));
           }}
-          className="w-full accent-slate-900 cursor-pointer"
+          className="w-full accent-slate-900 dark:accent-teal-500 cursor-pointer"
           aria-label="Prix maximum en FCFA"
         />
 
         <div className="grid grid-cols-2 gap-2">
-          <label className="block text-[11px] text-slate-500">
+          <label className="block text-[11px] text-slate-500 dark:text-neutral-400">
             Min
             <input
               type="number"
@@ -214,10 +214,10 @@ export function StorefrontCatalogView({
               value={minPrice}
               onChange={(e) => setMinPrice(e.target.value)}
               placeholder="0"
-              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono font-tabular text-slate-900"
+              className="mt-1 w-full rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-2.5 py-1.5 text-xs font-mono font-tabular text-slate-900 dark:text-neutral-100"
             />
           </label>
-          <label className="block text-[11px] text-slate-500">
+          <label className="block text-[11px] text-slate-500 dark:text-neutral-400">
             Max
             <input
               type="number"
@@ -227,13 +227,13 @@ export function StorefrontCatalogView({
               value={maxPrice}
               onChange={(e) => setMaxPrice(e.target.value)}
               placeholder={String(priceBounds.max)}
-              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono font-tabular text-slate-900"
+              className="mt-1 w-full rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-2.5 py-1.5 text-xs font-mono font-tabular text-slate-900 dark:text-neutral-100"
             />
           </label>
         </div>
 
         {priceRangeInvalid && (
-          <p className="text-[11px] text-red-700">
+          <p className="text-[11px] text-red-700 dark:text-red-400">
             Le prix minimum doit être inférieur au prix maximum.
           </p>
         )}
@@ -249,8 +249,8 @@ export function StorefrontCatalogView({
               }}
               className={`px-2.5 py-1 rounded border text-[11px] transition-colors ${
                 activePresetId === preset.id
-                  ? 'border-slate-900 bg-slate-900 text-white font-medium'
-                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-400'
+                  ? 'border-slate-900 bg-slate-900 text-white dark:border-teal-600 dark:bg-teal-600 font-medium'
+                  : 'border-slate-200 dark:border-neutral-700 bg-slate-50 dark:bg-neutral-950 text-slate-700 dark:text-neutral-300 hover:border-slate-400 dark:hover:border-neutral-500'
               }`}
             >
               {preset.label}
@@ -260,8 +260,8 @@ export function StorefrontCatalogView({
       </div>
 
       {/* Disponibilité des fournisseurs (strictement anonymisée) */}
-      <div className="space-y-3 pt-4 border-t border-slate-100">
-        <h3 className="text-xs font-semibold text-slate-700">Disponibilité fournisseurs</h3>
+      <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-neutral-800">
+        <h3 className="text-xs font-semibold text-slate-700 dark:text-neutral-300">Disponibilité fournisseurs</h3>
 
         <div className="space-y-1.5 text-xs">
           <button
@@ -269,12 +269,12 @@ export function StorefrontCatalogView({
             onClick={() => setAvailabilityFilter('ALL')}
             className={`w-full flex items-center justify-between px-3 py-2 rounded-md border text-left transition-colors ${
               availabilityFilter === 'ALL'
-                ? 'border-slate-900 bg-slate-900 text-white font-medium'
-                : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'
+                ? 'border-slate-900 bg-slate-900 text-white dark:border-teal-600 dark:bg-teal-600 font-medium'
+                : 'border-slate-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-slate-700 dark:text-neutral-300 hover:border-slate-400 dark:hover:border-neutral-500'
             }`}
           >
             <span>Toutes disponibilités</span>
-            <span className={`font-mono font-tabular ${availabilityFilter === 'ALL' ? 'text-slate-300' : 'text-slate-400'}`}>
+            <span className={`font-mono font-tabular ${availabilityFilter === 'ALL' ? 'text-white/80' : 'text-slate-400 dark:text-neutral-500'}`}>
               {baseForAvailabilityCounts.length}
             </span>
           </button>
@@ -290,8 +290,8 @@ export function StorefrontCatalogView({
                   onClick={() => setAvailabilityFilter(status)}
                   className={`w-full flex items-center justify-between px-3 py-2 rounded-md border text-left transition-colors ${
                     isSelected
-                      ? 'border-slate-900 bg-slate-900 text-white font-medium'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'
+                      ? 'border-slate-900 bg-slate-900 text-white dark:border-teal-600 dark:bg-teal-600 font-medium'
+                      : 'border-slate-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-slate-700 dark:text-neutral-300 hover:border-slate-400 dark:hover:border-neutral-500'
                   }`}
                 >
                   <span className="inline-flex items-center gap-2">
@@ -300,7 +300,7 @@ export function StorefrontCatalogView({
                   </span>
                   <span
                     className={`font-mono font-tabular ${
-                      isSelected ? 'text-slate-300' : 'text-slate-400'
+                      isSelected ? 'text-white/80' : 'text-slate-400 dark:text-neutral-500'
                     }`}
                   >
                     {availabilityCounts[status]}
@@ -311,17 +311,17 @@ export function StorefrontCatalogView({
           )}
         </div>
 
-        <label className="flex items-center gap-2.5 pt-2 text-xs text-slate-700 cursor-pointer">
+        <label className="flex items-center gap-2.5 pt-2 text-xs text-slate-700 dark:text-neutral-300 cursor-pointer">
           <input
             type="checkbox"
             checked={onlyOrderable}
             onChange={(e) => setOnlyOrderable(e.target.checked)}
-            className="w-3.5 h-3.5 accent-slate-900 rounded"
+            className="w-3.5 h-3.5 accent-slate-900 dark:accent-teal-500 rounded"
           />
           <span>Masquer les articles indisponibles</span>
         </label>
 
-        <p className="text-[11px] text-slate-400 leading-relaxed">
+        <p className="text-[11px] text-slate-400 dark:text-neutral-500 leading-relaxed">
           Chaque disponibilité est vérifiée auprès de nos partenaires avant tout départ de livreur.
         </p>
       </div>
@@ -330,14 +330,14 @@ export function StorefrontCatalogView({
 
   return (
     <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 pb-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 dark:border-neutral-800 pb-6">
         <div className="space-y-1.5">
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Catalogue</h1>
-          <p className="text-sm text-slate-500">
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-neutral-100 tracking-tight">Catalogue</h1>
+          <p className="text-sm text-slate-500 dark:text-neutral-400">
             Filtrez par univers, budget en FCFA et disponibilité vérifiée auprès de nos partenaires.
           </p>
         </div>
-        <p className="text-xs font-mono font-tabular text-slate-500 shrink-0">
+        <p className="text-xs font-mono font-tabular text-slate-500 dark:text-neutral-400 shrink-0">
           {filteredProducts.length} résultat{filteredProducts.length > 1 ? 's' : ''} sur {products.length}
         </p>
       </div>
@@ -346,19 +346,19 @@ export function StorefrontCatalogView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 flex-1 min-w-[220px] max-w-md">
           <div className="relative flex-1">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-slate-400 dark:text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Rechercher un produit ou une marque..."
-              className="w-full pl-9 pr-3 py-2.5 rounded-md border border-slate-300 bg-white text-xs text-slate-900"
+              className="w-full pl-9 pr-3 py-2.5 rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs text-slate-900 dark:text-neutral-100 placeholder:text-slate-400 dark:placeholder:text-neutral-500"
             />
           </div>
           <button
             type="button"
             onClick={() => setMobileFiltersOpen((v) => !v)}
-            className="lg:hidden inline-flex items-center gap-1.5 px-3 py-2.5 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-800 whitespace-nowrap"
+            className="lg:hidden inline-flex items-center gap-1.5 px-3 py-2.5 rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs font-medium text-slate-800 dark:text-neutral-200 whitespace-nowrap"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             Filtres{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
@@ -370,7 +370,7 @@ export function StorefrontCatalogView({
             <button
               type="button"
               onClick={resetAllFilters}
-              className="hidden sm:inline-flex items-center gap-1 text-xs text-slate-600 hover:text-slate-900"
+              className="hidden sm:inline-flex items-center gap-1 text-xs text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100"
             >
               <X className="w-3.5 h-3.5" />
               Effacer ({activeFilterCount})
@@ -379,7 +379,7 @@ export function StorefrontCatalogView({
           <select
             value={sortBy}
             onChange={(e) => onChangeSort(e.target.value as CatalogSort)}
-            className="rounded-md border border-slate-300 bg-white px-3 py-2.5 text-xs text-slate-800"
+            className="rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 px-3 py-2.5 text-xs text-slate-800 dark:text-neutral-100"
             aria-label="Trier les produits"
           >
             <option value="FEATURED">Sélection vedette</option>
@@ -392,28 +392,28 @@ export function StorefrontCatalogView({
 
       {/* Panneau de filtres mobile dépliable */}
       {mobileFiltersOpen && (
-        <div className="lg:hidden bg-white border border-slate-200 rounded-lg p-5">
+        <div className="lg:hidden bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-lg p-5">
           {filterPanel}
         </div>
       )}
 
       {/* Disposition principale : sidebar filtres + grille 3 colonnes */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <aside className="hidden lg:block lg:col-span-3 bg-white border border-slate-200 rounded-lg p-5 lg:sticky lg:top-24">
+        <aside className="hidden lg:block lg:col-span-3 bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-lg p-5 lg:sticky lg:top-24">
           {filterPanel}
         </aside>
 
         <div className="lg:col-span-9">
           {filteredProducts.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-lg p-12 text-center space-y-3">
-              <p className="text-sm font-semibold text-slate-900">Aucun article ne correspond à ces critères</p>
-              <p className="text-xs text-slate-500">
+            <div className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-lg p-12 text-center space-y-3">
+              <p className="text-sm font-semibold text-slate-900 dark:text-neutral-100">Aucun article ne correspond à ces critères</p>
+              <p className="text-xs text-slate-500 dark:text-neutral-400">
                 Élargissez votre fourchette de prix ou changez le filtre de disponibilité.
               </p>
               <button
                 type="button"
                 onClick={resetAllFilters}
-                className="mt-2 px-4 py-2 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-800 hover:bg-slate-50"
+                className="mt-2 px-4 py-2 rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-xs font-medium text-slate-800 dark:text-neutral-200 hover:bg-slate-50 dark:hover:bg-neutral-800"
               >
                 Réinitialiser tous les filtres
               </button>

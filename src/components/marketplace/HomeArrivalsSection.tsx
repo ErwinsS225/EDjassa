@@ -21,17 +21,17 @@ export function HomeArrivalsSection({
 
   return (
     <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 dark:border-neutral-800 pb-4">
         <div>
-          <p className="text-xs font-medium text-teal-800">Mis en ligne récemment</p>
-          <h2 className="text-2xl font-semibold text-slate-900 tracking-tight mt-0.5">
+          <p className="text-xs font-medium text-teal-800 dark:text-teal-400">Mis en ligne récemment</p>
+          <h2 className="text-2xl font-semibold text-slate-900 dark:text-neutral-100 tracking-tight mt-0.5">
             Nouveaux arrivages
           </h2>
         </div>
         <button
           type="button"
           onClick={onViewAllNewest}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-900 hover:text-teal-800 whitespace-nowrap"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-900 dark:text-neutral-100 hover:text-teal-800 dark:hover:text-teal-400 whitespace-nowrap"
         >
           Voir les nouveautés
           <ArrowRight className="w-4 h-4" />

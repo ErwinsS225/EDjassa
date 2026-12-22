@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -29,7 +29,16 @@ import { ToastStack, type ToastMessage } from '../components/Toast.tsx';
 
 const CART_STORAGE_KEY = 'babisource_cart_v1';
 const COMMUNE_STORAGE_KEY = 'babisource_commune_v1';
+const THEME_STORAGE_KEY = 'babisource_theme_v1';
 const HERO_IMAGE = '/src/assets/images/marketplace_hero_abidjan_1797968745449.jpg';
+
+function loadSavedDarkMode(): boolean {
+  try {
+    return window.localStorage.getItem(THEME_STORAGE_KEY) === 'dark';
+  } catch {
+    return false;
+  }
+}
 
 function loadSavedCommune(): string {
   try {
@@ -64,19 +73,31 @@ export function MarketplaceView() {
   const [error, setError] = useState<string | null>(null);
 
   const [route, setRoute] = useState<StorefrontRoute>(readInitialStorefrontRoute);
+  const [darkMode, setDarkMode] = useState<boolean>(loadSavedDarkMode);
   const [customer, setCustomer] = useState<StorefrontCustomer | null>(null);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [accountTab, setAccountTab] = useState<AccountTab>('orders');
   const [authRedirectToCheckout, setAuthRedirectToCheckout] = useState(false);
+  const [authReturnToProductId, setAuthReturnToProductId] = useState<string | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<StorefrontProduct | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<CatalogSort>('FEATURED');
 
   const [cart, setCart] = useState<CartItem[]>(loadSavedCart);
+  const [cartPulseKey, setCartPulseKey] = useState(0);
   const [selectedCommune, setSelectedCommune] = useState<string>(loadSavedCommune);
   const [cartOpen, setCartOpen] = useState(false);
+  const cartAutoOpenTimerRef = useRef<number | null>(null);
   const [trackPrefill, setTrackPrefill] = useState({ ref: '', phone: '' });
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  useEffect(() => {
+    return () => {
+      if (cartAutoOpenTimerRef.current !== null) {
+        window.clearTimeout(cartAutoOpenTimerRef.current);
+      }
+    };
+  }, []);
 
   const notify = useCallback((type: 'success' | 'error', text: string) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -144,6 +165,14 @@ export function MarketplaceView() {
     }
   }, [selectedCommune]);
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, darkMode ? 'dark' : 'light');
+    } catch {
+      // ignore storage quota failures
+    }
+  }, [darkMode]);
+
   const navigate = useCallback((nextRoute: StorefrontRoute) => {
     setRoute(nextRoute);
     const targetPath =
@@ -181,7 +210,14 @@ export function MarketplaceView() {
   }, [navigate]);
 
   const handleRequireAuthForCheckout = (mode: 'login' | 'register' = 'register') => {
+    setAuthReturnToProductId(null);
     setAuthRedirectToCheckout(true);
+    navigate(mode);
+  };
+
+  const handleRequireAuthForReview = (mode: 'login' | 'register' = 'login') => {
+    setAuthRedirectToCheckout(false);
+    setAuthReturnToProductId(selectedProduct?.id || null);
     navigate(mode);
   };
 
@@ -194,13 +230,45 @@ export function MarketplaceView() {
     notify('success', `Bienvenue ${authCustomer.fullName} !`);
     if (authRedirectToCheckout && cart.length > 0) {
       setAuthRedirectToCheckout(false);
+      setAuthReturnToProductId(null);
       navigate('checkout');
+    } else if (authReturnToProductId) {
+      const target = catalog?.products.find((p) => p.id === authReturnToProductId) || selectedProduct;
+      setAuthReturnToProductId(null);
+      if (target) {
+        setSelectedProduct(target);
+        navigate('product');
+      } else {
+        navigate('catalog');
+      }
     } else {
       setAuthRedirectToCheckout(false);
+      setAuthReturnToProductId(null);
       setAccountTab('orders');
       navigate('account');
     }
   };
+
+  const handleReviewSummaryChange = useCallback(
+    (productId: string, averageRating: number | null, reviewCount: number) => {
+      setCatalog((prev) =>
+        prev
+          ? {
+              ...prev,
+              products: prev.products.map((p) =>
+                p.id === productId ? { ...p, ratingAverage: averageRating, reviewCount } : p
+              ),
+            }
+          : prev
+      );
+      setSelectedProduct((curr) =>
+        curr && curr.id === productId
+          ? { ...curr, ratingAverage: averageRating, reviewCount }
+          : curr
+      );
+    },
+    []
+  );
 
   const handleCustomerLogout = async () => {
     try {
@@ -213,6 +281,7 @@ export function MarketplaceView() {
     setUnreadNotifications(0);
     setAccountTab('orders');
     setAuthRedirectToCheckout(false);
+    setAuthReturnToProductId(null);
     notify('success', 'Vous êtes déconnecté.');
     navigate('home');
   };
@@ -255,8 +324,17 @@ export function MarketplaceView() {
         },
       ];
     });
+    setCartPulseKey((k) => k + 1);
     notify('success', `${product.name} ajouté au panier.`);
-    setCartOpen(true);
+    if (!cartOpen) {
+      if (cartAutoOpenTimerRef.current !== null) {
+        window.clearTimeout(cartAutoOpenTimerRef.current);
+      }
+      cartAutoOpenTimerRef.current = window.setTimeout(() => {
+        setCartOpen(true);
+        cartAutoOpenTimerRef.current = null;
+      }, 480);
+    }
   };
 
   const handleUpdateQty = (productId: string, variantLabel: string, qty: number) => {
@@ -313,190 +391,207 @@ export function MarketplaceView() {
   }, [catalog, selectedProduct]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F6F7F8] text-slate-900">
-      <MarketplaceHeader
-        platformName={catalog?.platform.name || 'BabiSource'}
-        activeRoute={route}
-        cartCount={cartCount}
-        customerName={customer?.fullName || null}
-        customerAvatarUrl={customer?.avatarDataUrl || null}
-        unreadNotifications={unreadNotifications}
-        onNavigate={(next) => {
-          if (next === 'login' || next === 'register') setAuthRedirectToCheckout(false);
-          if (next === 'account') setAccountTab('orders');
-          navigate(next);
-        }}
-        onOpenNotifications={() => {
-          setAccountTab('notifications');
-          navigate('account');
-        }}
-        onOpenCart={() => setCartOpen(true)}
-      />
+    <div className={darkMode ? 'dark' : ''}>
+      <div className="min-h-screen flex flex-col bg-[#F6F7F8] dark:bg-neutral-950 text-slate-900 dark:text-neutral-100 transition-colors">
+        <MarketplaceHeader
+          platformName={catalog?.platform.name || 'BabiSource'}
+          activeRoute={route}
+          cartCount={cartCount}
+          cartPulseKey={cartPulseKey}
+          customerName={customer?.fullName || null}
+          customerAvatarUrl={customer?.avatarDataUrl || null}
+          unreadNotifications={unreadNotifications}
+          darkMode={darkMode}
+          onToggleDarkMode={() => setDarkMode((v) => !v)}
+          onNavigate={(next) => {
+            if (next === 'login' || next === 'register') {
+              setAuthRedirectToCheckout(false);
+              setAuthReturnToProductId(null);
+            }
+            if (next === 'account') setAccountTab('orders');
+            navigate(next);
+          }}
+          onOpenNotifications={() => {
+            setAccountTab('notifications');
+            navigate('account');
+          }}
+          onOpenCart={() => {
+            if (cartAutoOpenTimerRef.current !== null) {
+              window.clearTimeout(cartAutoOpenTimerRef.current);
+              cartAutoOpenTimerRef.current = null;
+            }
+            setCartOpen(true);
+          }}
+        />
 
-      <main className="flex-1">
-        {loading && !catalog && (
-          <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
-            <div className="h-[360px] bg-slate-200 rounded-xl animate-pulse" />
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {[1, 2, 3].map((i) => (
-                <div key={i} className="h-80 bg-white border border-slate-200 rounded-lg animate-pulse" />
-              ))}
+        <main className="flex-1">
+          {loading && !catalog && (
+            <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+              <div className="h-[360px] bg-slate-200 dark:bg-neutral-800 rounded-xl animate-pulse" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="h-80 bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-lg animate-pulse" />
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {error && (
-          <div className="max-w-xl mx-auto px-4 py-16">
-            <div className="bg-white border border-red-200 rounded-lg p-6 space-y-3 text-center">
-              <p className="text-sm font-semibold text-red-700">Boutique momentanément indisponible</p>
-              <p className="text-xs text-slate-600">{error}</p>
-              <button
-                type="button"
-                onClick={() => fetchCatalog(false)}
-                className="px-4 py-2 rounded-md bg-slate-900 text-white text-xs font-medium hover:bg-slate-800"
+          {error && (
+            <div className="max-w-xl mx-auto px-4 py-16">
+              <div className="bg-white dark:bg-neutral-900 border border-red-200 dark:border-red-900/70 rounded-lg p-6 space-y-3 text-center">
+                <p className="text-sm font-semibold text-red-700 dark:text-red-400">Boutique momentanément indisponible</p>
+                <p className="text-xs text-slate-600 dark:text-neutral-400">{error}</p>
+                <button
+                  type="button"
+                  onClick={() => fetchCatalog(false)}
+                  className="px-4 py-2 rounded-md bg-slate-900 dark:bg-teal-600 text-white text-xs font-medium hover:bg-slate-800 dark:hover:bg-teal-500"
+                >
+                  Réessayer
+                </button>
+              </div>
+            </div>
+          )}
+
+          {catalog && !error && (
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={`${route}-${selectedProduct?.id || ''}`}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16 }}
               >
-                Réessayer
-              </button>
-            </div>
-          </div>
-        )}
+                {/* ACCUEIL — Hero -> Catégories -> Engagements -> Sélection -> Arrivages -> Newsletter */}
+                {route === 'home' && (
+                  <div className="space-y-16 sm:space-y-24">
+                    {/* Section 1 : Hero éditorial */}
+                    <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-10">
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch bg-white dark:bg-neutral-900 border border-slate-200/80 dark:border-neutral-800 rounded-xl overflow-hidden">
+                        <div className="lg:col-span-5 p-8 sm:p-10 lg:p-12 flex flex-col justify-center space-y-6">
+                          <p className="text-xs font-medium text-teal-800 dark:text-teal-400">
+                            Abidjan · Sélection vérifiée · FCFA
+                          </p>
+                          <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-bold text-slate-900 dark:text-neutral-100 tracking-tight leading-[1.1]">
+                            L’essentiel tech, mode et soins livré chez vous
+                          </h1>
+                          <p className="text-sm sm:text-base text-slate-600 dark:text-neutral-400 leading-relaxed max-w-md">
+                            Parcourez librement, réservez votre panier, puis connectez-vous pour valider votre livraison. Chaque article est confirmé auprès de nos commerçants partenaires avant départ.
+                          </p>
+                          <div className="flex flex-wrap items-center gap-4 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenCategory('ALL')}
+                              className="inline-flex items-center gap-2 px-5 py-3 rounded-md bg-slate-900 dark:bg-teal-600 text-white text-sm font-medium hover:bg-slate-800 dark:hover:bg-teal-500 transition-colors whitespace-nowrap"
+                            >
+                              Explorer le catalogue
+                              <ArrowRight className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => navigate('track')}
+                              className="text-sm font-medium text-slate-700 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white underline underline-offset-4 whitespace-nowrap"
+                            >
+                              Suivre un colis
+                            </button>
+                          </div>
+                        </div>
 
-        {catalog && !error && (
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={`${route}-${selectedProduct?.id || ''}`}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16 }}
-            >
-              {/* ACCUEIL — Hero -> Catégories -> Engagements -> Sélection -> Arrivages -> Newsletter */}
-              {route === 'home' && (
-                <div className="space-y-16 sm:space-y-24">
-                  {/* Section 1 : Hero éditorial */}
-                  <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-10">
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch bg-white border border-slate-200/80 rounded-xl overflow-hidden">
-                      <div className="lg:col-span-5 p-8 sm:p-10 lg:p-12 flex flex-col justify-center space-y-6">
-                        <p className="text-xs font-medium text-teal-800">
-                          Abidjan · Sélection vérifiée · FCFA
-                        </p>
-                        <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-bold text-slate-900 tracking-tight leading-[1.1]">
-                          L’essentiel tech, mode et soins livré chez vous
-                        </h1>
-                        <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-md">
-                          Parcourez librement, réservez votre panier, puis connectez-vous pour valider votre livraison. Chaque article est confirmé auprès de nos commerçants partenaires avant départ.
-                        </p>
-                        <div className="flex flex-wrap items-center gap-4 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenCategory('ALL')}
-                            className="inline-flex items-center gap-2 px-5 py-3 rounded-md bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors whitespace-nowrap"
-                          >
-                            Explorer le catalogue
-                            <ArrowRight className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => navigate('track')}
-                            className="text-sm font-medium text-slate-700 hover:text-slate-900 underline underline-offset-4 whitespace-nowrap"
-                          >
-                            Suivre un colis
-                          </button>
+                        <div className="lg:col-span-7 relative min-h-[260px] lg:min-h-[440px] bg-[#E8E6E1] dark:bg-neutral-800">
+                          <img
+                            src={HERO_IMAGE}
+                            alt="Sélection accessoires téléphones, mode et soins BabiSource à Abidjan"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover lg:absolute lg:inset-0"
+                          />
                         </div>
                       </div>
+                    </section>
 
-                      <div className="lg:col-span-7 relative min-h-[260px] lg:min-h-[440px] bg-[#E8E6E1]">
-                        <img
-                          src={HERO_IMAGE}
-                          alt="Sélection accessoires téléphones, mode et soins BabiSource à Abidjan"
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover lg:absolute lg:inset-0"
-                        />
+                    {/* Section 2 : Catégories */}
+                    <HomeCategoriesSection
+                      categories={catalog.categories}
+                      products={catalog.products}
+                      onSelectCategory={handleOpenCategory}
+                    />
+
+                    {/* Section 3 : Engagements / Features */}
+                    <HomeFeaturesSection returnPolicyDays={catalog.platform.returnPolicyDays} />
+
+                    {/* Section 4 : Sélection vedette (grille 3 colonnes) */}
+                    <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+                      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 dark:border-neutral-800 pb-4">
+                        <div>
+                          <h2 className="text-2xl font-semibold text-slate-900 dark:text-neutral-100 tracking-tight">
+                            Collection sélectionnée
+                          </h2>
+                          <p className="text-sm text-slate-500 dark:text-neutral-400 mt-1">
+                            Nos articles mis en avant, disponibles à la commande sur Abidjan.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenCategory('ALL')}
+                          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-900 dark:text-neutral-100 hover:text-teal-800 dark:hover:text-teal-400 whitespace-nowrap"
+                        >
+                          Voir tout le catalogue
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
                       </div>
-                    </div>
-                  </section>
 
-                  {/* Section 2 : Catégories */}
-                  <HomeCategoriesSection
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
+                        {featuredProducts.map((p) => (
+                          <ProductCard
+                            key={p.id}
+                            product={p}
+                            onSelect={handleSelectProduct}
+                            onQuickAdd={(item) => handleAddToCart(item, item.variants[0]?.label || 'Standard', 1)}
+                          />
+                        ))}
+                      </div>
+                    </section>
+
+                    {/* Section 5 : Nouveaux arrivages */}
+                    <HomeArrivalsSection
+                      products={catalog.products}
+                      onViewAllNewest={handleViewNewest}
+                      onSelectProduct={handleSelectProduct}
+                      onQuickAdd={(item) => handleAddToCart(item, item.variants[0]?.label || 'Standard', 1)}
+                    />
+
+                    {/* Section 6 : Newsletter */}
+                    <NewsletterSection categories={catalog.categories} />
+                  </div>
+                )}
+
+                {/* CATALOGUE COMPLET & FILTRES AVANCÉS (Prix FCFA + Disponibilité fournisseurs) */}
+                {route === 'catalog' && (
+                  <StorefrontCatalogView
+                    products={catalog.products}
                     categories={catalog.categories}
-                    products={catalog.products}
-                    onSelectCategory={handleOpenCategory}
-                  />
-
-                  {/* Section 3 : Engagements / Features */}
-                  <HomeFeaturesSection returnPolicyDays={catalog.platform.returnPolicyDays} />
-
-                  {/* Section 4 : Sélection vedette (grille 3 colonnes) */}
-                  <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 pb-4">
-                      <div>
-                        <h2 className="text-2xl font-semibold text-slate-900 tracking-tight">
-                          Collection sélectionnée
-                        </h2>
-                        <p className="text-sm text-slate-500 mt-1">
-                          Nos articles mis en avant, disponibles à la commande sur Abidjan.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenCategory('ALL')}
-                        className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-900 hover:text-teal-800 whitespace-nowrap"
-                      >
-                        Voir tout le catalogue
-                        <ArrowRight className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
-                      {featuredProducts.map((p) => (
-                        <ProductCard
-                          key={p.id}
-                          product={p}
-                          onSelect={handleSelectProduct}
-                          onQuickAdd={(item) => handleAddToCart(item, item.variants[0]?.label || 'Standard', 1)}
-                        />
-                      ))}
-                    </div>
-                  </section>
-
-                  {/* Section 5 : Nouveaux arrivages */}
-                  <HomeArrivalsSection
-                    products={catalog.products}
-                    onViewAllNewest={handleViewNewest}
+                    selectedCategory={selectedCategory}
+                    sortBy={sortBy}
+                    onSelectCategory={setSelectedCategory}
+                    onChangeSort={setSortBy}
                     onSelectProduct={handleSelectProduct}
                     onQuickAdd={(item) => handleAddToCart(item, item.variants[0]?.label || 'Standard', 1)}
                   />
+                )}
 
-                  {/* Section 6 : Newsletter */}
-                  <NewsletterSection categories={catalog.categories} />
-                </div>
-              )}
-
-              {/* CATALOGUE COMPLET & FILTRES AVANCÉS (Prix FCFA + Disponibilité fournisseurs) */}
-              {route === 'catalog' && (
-                <StorefrontCatalogView
-                  products={catalog.products}
-                  categories={catalog.categories}
-                  selectedCategory={selectedCategory}
-                  sortBy={sortBy}
-                  onSelectCategory={setSelectedCategory}
-                  onChangeSort={setSortBy}
-                  onSelectProduct={handleSelectProduct}
-                  onQuickAdd={(item) => handleAddToCart(item, item.variants[0]?.label || 'Standard', 1)}
-                />
-              )}
-
-              {/* FICHE PRODUIT (PDP) */}
-              {route === 'product' && selectedProduct && (
-                <ProductDetailView
-                  product={selectedProduct}
-                  relatedProducts={relatedProducts}
-                  returnPolicyDays={catalog.platform.returnPolicyDays}
-                  onBack={() => navigate('catalog')}
-                  onSelectProduct={handleSelectProduct}
-                  onAddToCart={handleAddToCart}
-                />
-              )}
+                {/* FICHE PRODUIT (PDP) + AVIS CLIENTS */}
+                {route === 'product' && selectedProduct && (
+                  <ProductDetailView
+                    product={selectedProduct}
+                    relatedProducts={relatedProducts}
+                    returnPolicyDays={catalog.platform.returnPolicyDays}
+                    isAuthenticated={Boolean(customer)}
+                    onBack={() => navigate('catalog')}
+                    onSelectProduct={handleSelectProduct}
+                    onAddToCart={handleAddToCart}
+                    onRequireAuthForReview={handleRequireAuthForReview}
+                    onReviewSummaryChange={handleReviewSummaryChange}
+                    onNotify={notify}
+                  />
+                )}
 
               {/* TUNNEL DE COMMANDE (PROTÉGÉ PAR COMPTE CLIENT) */}
               {route === 'checkout' && (
@@ -603,7 +698,13 @@ export function MarketplaceView() {
         shippingRule={catalog?.platform.multiSupplierShippingRule || 'PER_SUBORDER'}
         isAuthenticated={Boolean(customer)}
         onSelectCommune={setSelectedCommune}
-        onClose={() => setCartOpen(false)}
+        onClose={() => {
+          if (cartAutoOpenTimerRef.current !== null) {
+            window.clearTimeout(cartAutoOpenTimerRef.current);
+            cartAutoOpenTimerRef.current = null;
+          }
+          setCartOpen(false);
+        }}
         onUpdateQty={handleUpdateQty}
         onRemove={handleRemoveItem}
         onClearCart={handleClearCart}
@@ -622,6 +723,7 @@ export function MarketplaceView() {
         toasts={toasts}
         onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
       />
+      </div>
     </div>
   );
 }

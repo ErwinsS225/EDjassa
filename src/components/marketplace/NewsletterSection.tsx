@@ -34,7 +34,7 @@ export function NewsletterSection({ categories }: { categories: StorefrontCatego
 
   return (
     <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
-      <div className="bg-slate-900 text-white rounded-2xl p-8 sm:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+      <div className="bg-slate-900 dark:bg-neutral-900 dark:border dark:border-neutral-800 text-white rounded-2xl p-8 sm:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-6 space-y-3">
           <div className="inline-flex items-center gap-2 text-xs font-medium text-teal-400">
             <Mail className="w-4 h-4" />

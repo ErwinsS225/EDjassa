@@ -132,7 +132,7 @@ export function CustomerAuthView({
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 hover:text-slate-900"
+        className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100"
       >
         <ArrowLeft className="w-3.5 h-3.5" />
         Retour à la boutique
@@ -140,7 +140,7 @@ export function CustomerAuthView({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Panneau contextuel (avantages & garde-fou panier) */}
-        <div className="lg:col-span-5 bg-slate-900 text-white rounded-xl p-8 space-y-6">
+        <div className="lg:col-span-5 bg-slate-900 dark:bg-neutral-900 dark:border dark:border-neutral-800 text-white rounded-xl p-8 space-y-6">
           {fromCheckoutGuard && pendingCartCount > 0 ? (
             <div className="space-y-3 pb-5 border-b border-white/15">
               <div className="inline-flex items-center gap-2 text-xs font-medium text-teal-400">
@@ -193,8 +193,8 @@ export function CustomerAuthView({
         </div>
 
         {/* Formulaire Connexion / Inscription */}
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-6">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit">
+        <div className="lg:col-span-7 bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl p-6 sm:p-8 space-y-6">
+          <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-neutral-800 rounded-lg w-fit">
             <button
               type="button"
               onClick={() => {
@@ -203,7 +203,9 @@ export function CustomerAuthView({
                 onSwitchMode('register');
               }}
               className={`px-4 py-2 rounded-md text-xs font-semibold transition-colors ${
-                mode === 'register' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                mode === 'register'
+                  ? 'bg-white dark:bg-neutral-950 text-slate-900 dark:text-neutral-100 shadow-xs'
+                  : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100'
               }`}
             >
               Créer un compte
@@ -216,7 +218,9 @@ export function CustomerAuthView({
                 onSwitchMode('login');
               }}
               className={`px-4 py-2 rounded-md text-xs font-semibold transition-colors ${
-                mode === 'login' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                mode === 'login'
+                  ? 'bg-white dark:bg-neutral-950 text-slate-900 dark:text-neutral-100 shadow-xs'
+                  : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100'
               }`}
             >
               Se connecter
@@ -224,10 +228,10 @@ export function CustomerAuthView({
           </div>
 
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-neutral-100 tracking-tight">
               {mode === 'register' ? 'Inscription client' : 'Connexion client'}
             </h1>
-            <p className="text-sm text-slate-500 mt-1">
+            <p className="text-sm text-slate-500 dark:text-neutral-400 mt-1">
               {mode === 'register'
                 ? 'Quelques secondes suffisent pour activer votre compte et valider vos commandes.'
                 : 'Accédez à votre espace pour finaliser votre panier ou suivre vos livraisons.'}
@@ -237,7 +241,7 @@ export function CustomerAuthView({
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             {mode === 'register' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <label className="block text-xs font-medium text-slate-700">
+                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
                   Nom complet *
                   <input
                     type="text"
@@ -247,16 +251,16 @@ export function CustomerAuthView({
                       clearError('fullName');
                     }}
                     placeholder="Ex : Kouadio Konan"
-                    className={`mt-1 w-full rounded-md border px-3 py-2.5 text-sm text-slate-900 ${
-                      fieldErrors.fullName ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                    className={`mt-1 w-full rounded-md border px-3 py-2.5 text-sm text-slate-900 dark:text-neutral-100 bg-white dark:bg-neutral-950 placeholder:text-slate-400 dark:placeholder:text-neutral-500 ${
+                      fieldErrors.fullName ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30' : 'border-slate-300 dark:border-neutral-700'
                     }`}
                   />
                   {fieldErrors.fullName && (
-                    <span className="block text-[11px] text-red-700 mt-1">{fieldErrors.fullName}</span>
+                    <span className="block text-[11px] text-red-700 dark:text-red-400 mt-1">{fieldErrors.fullName}</span>
                   )}
                 </label>
 
-                <label className="block text-xs font-medium text-slate-700">
+                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
                   Téléphone (+225) *
                   <input
                     type="tel"
@@ -266,19 +270,19 @@ export function CustomerAuthView({
                       clearError('phone');
                     }}
                     placeholder="+225 07 01 02 03 04"
-                    className={`mt-1 w-full rounded-md border px-3 py-2.5 text-sm font-mono text-slate-900 ${
-                      fieldErrors.phone ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                    className={`mt-1 w-full rounded-md border px-3 py-2.5 text-sm font-mono text-slate-900 dark:text-neutral-100 bg-white dark:bg-neutral-950 placeholder:text-slate-400 dark:placeholder:text-neutral-500 ${
+                      fieldErrors.phone ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30' : 'border-slate-300 dark:border-neutral-700'
                     }`}
                   />
                   {fieldErrors.phone && (
-                    <span className="block text-[11px] text-red-700 mt-1">{fieldErrors.phone}</span>
+                    <span className="block text-[11px] text-red-700 dark:text-red-400 mt-1">{fieldErrors.phone}</span>
                   )}
                 </label>
               </div>
             )}
 
             <div className={`grid grid-cols-1 ${mode === 'register' ? 'sm:grid-cols-2' : ''} gap-4`}>
-              <label className="block text-xs font-medium text-slate-700">
+              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
                 Adresse e-mail *
                 <input
                   type="email"
@@ -289,22 +293,22 @@ export function CustomerAuthView({
                     clearError('email');
                   }}
                   placeholder="vous@exemple.com"
-                  className={`mt-1 w-full rounded-md border px-3 py-2.5 text-sm text-slate-900 ${
-                    fieldErrors.email ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                  className={`mt-1 w-full rounded-md border px-3 py-2.5 text-sm text-slate-900 dark:text-neutral-100 bg-white dark:bg-neutral-950 placeholder:text-slate-400 dark:placeholder:text-neutral-500 ${
+                    fieldErrors.email ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30' : 'border-slate-300 dark:border-neutral-700'
                   }`}
                 />
                 {fieldErrors.email && (
-                  <span className="block text-[11px] text-red-700 mt-1">{fieldErrors.email}</span>
+                  <span className="block text-[11px] text-red-700 dark:text-red-400 mt-1">{fieldErrors.email}</span>
                 )}
               </label>
 
               {mode === 'register' && (
-                <label className="block text-xs font-medium text-slate-700">
+                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
                   Commune habituelle (Abidjan)
                   <select
                     value={commune}
                     onChange={(e) => setCommune(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900"
+                    className="mt-1 w-full rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-3 py-2.5 text-sm text-slate-900 dark:text-neutral-100"
                   >
                     {zones.map((z) => (
                       <option key={z.id} value={z.commune}>
@@ -317,7 +321,7 @@ export function CustomerAuthView({
             </div>
 
             <div className={`grid grid-cols-1 ${mode === 'register' ? 'sm:grid-cols-2' : ''} gap-4`}>
-              <label className="block text-xs font-medium text-slate-700">
+              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
                 Mot de passe *
                 <div className="relative mt-1">
                   <input
@@ -329,26 +333,26 @@ export function CustomerAuthView({
                       clearError('password');
                     }}
                     placeholder={mode === 'register' ? '8 caractères minimum' : 'Votre mot de passe'}
-                    className={`w-full rounded-md border px-3 py-2.5 pr-10 text-sm text-slate-900 ${
-                      fieldErrors.password ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                    className={`w-full rounded-md border px-3 py-2.5 pr-10 text-sm text-slate-900 dark:text-neutral-100 bg-white dark:bg-neutral-950 placeholder:text-slate-400 dark:placeholder:text-neutral-500 ${
+                      fieldErrors.password ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30' : 'border-slate-300 dark:border-neutral-700'
                     }`}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-neutral-500 hover:text-slate-700 dark:hover:text-neutral-200"
                     aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
                 {fieldErrors.password && (
-                  <span className="block text-[11px] text-red-700 mt-1">{fieldErrors.password}</span>
+                  <span className="block text-[11px] text-red-700 dark:text-red-400 mt-1">{fieldErrors.password}</span>
                 )}
               </label>
 
               {mode === 'register' && (
-                <label className="block text-xs font-medium text-slate-700">
+                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
                   Confirmer le mot de passe *
                   <input
                     type={showPassword ? 'text' : 'password'}
@@ -359,12 +363,12 @@ export function CustomerAuthView({
                       clearError('passwordConfirm');
                     }}
                     placeholder="Répétez le mot de passe"
-                    className={`mt-1 w-full rounded-md border px-3 py-2.5 text-sm text-slate-900 ${
-                      fieldErrors.passwordConfirm ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                    className={`mt-1 w-full rounded-md border px-3 py-2.5 text-sm text-slate-900 dark:text-neutral-100 bg-white dark:bg-neutral-950 placeholder:text-slate-400 dark:placeholder:text-neutral-500 ${
+                      fieldErrors.passwordConfirm ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30' : 'border-slate-300 dark:border-neutral-700'
                     }`}
                   />
                   {fieldErrors.passwordConfirm && (
-                    <span className="block text-[11px] text-red-700 mt-1">
+                    <span className="block text-[11px] text-red-700 dark:text-red-400 mt-1">
                       {fieldErrors.passwordConfirm}
                     </span>
                   )}
@@ -373,7 +377,7 @@ export function CustomerAuthView({
             </div>
 
             {formError && (
-              <div className="p-3 rounded-md bg-red-50 border border-red-200 text-xs text-red-700">
+              <div className="p-3 rounded-md bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/70 text-xs text-red-700 dark:text-red-300">
                 {formError}
               </div>
             )}
@@ -381,7 +385,7 @@ export function CustomerAuthView({
             <button
               type="submit"
               disabled={submitting}
-              className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-md bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50 transition-colors"
+              className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-md bg-slate-900 dark:bg-teal-600 text-white text-sm font-medium hover:bg-slate-800 dark:hover:bg-teal-500 disabled:opacity-50 transition-colors"
             >
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
               {mode === 'register'
@@ -393,14 +397,14 @@ export function CustomerAuthView({
                   : 'Me connecter'}
             </button>
 
-            <p className="text-center text-xs text-slate-500 pt-1">
+            <p className="text-center text-xs text-slate-500 dark:text-neutral-400 pt-1">
               {mode === 'register' ? (
                 <>
                   Vous avez déjà un compte ?{' '}
                   <button
                     type="button"
                     onClick={() => onSwitchMode('login')}
-                    className="font-semibold text-teal-800 hover:underline"
+                    className="font-semibold text-teal-800 dark:text-teal-400 hover:underline"
                   >
                     Connectez-vous
                   </button>
@@ -411,7 +415,7 @@ export function CustomerAuthView({
                   <button
                     type="button"
                     onClick={() => onSwitchMode('register')}
-                    className="font-semibold text-teal-800 hover:underline"
+                    className="font-semibold text-teal-800 dark:text-teal-400 hover:underline"
                   >
                     Créer un compte gratuitement
                   </button>
