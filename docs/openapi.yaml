@@ -1,0 +1,269 @@
+openapi: 3.1.0
+info:
+  title: BabiSource API — Dropshipping Côte d'Ivoire
+  version: 1.0.0
+  description: >
+    API REST du back-office multi-fournisseurs BabiSource (FCFA/XOF entiers, Africa/Abidjan).
+    Toutes les routes métier exigent un jeton Bearer (Supabase Auth JWT ou session administrateur locale).
+servers:
+  - url: /api/v1
+    description: Serveur local / preview
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+paths:
+  /health:
+    get:
+      security: []
+      summary: État de santé de l'API
+      responses:
+        '200':
+          description: Service opérationnel
+  /auth/status:
+    get:
+      security: []
+      summary: Configuration d'authentification (Supabase Auth / Admin local)
+      responses:
+        '200':
+          description: Statut d'authentification
+  /auth/setup-admin:
+    post:
+      security: []
+      summary: Configuration initiale unique du Super Administrateur (haché scrypt)
+      responses:
+        '201':
+          description: Compte créé et session émise
+        '409':
+          description: Compte administrateur déjà configuré
+  /auth/login:
+    post:
+      security: []
+      summary: Connexion administrateur local
+      responses:
+        '200':
+          description: Session Bearer émise
+        '401':
+          description: Identifiants invalides
+        '429':
+          description: Trop de tentatives
+  /auth/me:
+    get:
+      summary: Identité et rôle de la session courante
+      responses:
+        '200':
+          description: Session valide
+        '401':
+          description: Non authentifié
+  /auth/logout:
+    post:
+      summary: Fermeture de session
+      responses:
+        '200':
+          description: Déconnecté
+  /bootstrap:
+    get:
+      summary: Chargement initial du back-office
+      responses:
+        '200':
+          description: Données opérationnelles et métriques
+        '401':
+          description: Authentification requise
+  /dashboard:
+    get:
+      summary: Indicateurs financiers et opérationnels par période
+      parameters:
+        - name: period
+          in: query
+          schema:
+            type: string
+            default: 30d
+      responses:
+        '200':
+          description: Métriques agrégées
+  /supabase/status:
+    get:
+      summary: Diagnostic des tables Supabase PostgreSQL (droit settings réel requis)
+      responses:
+        '200':
+          description: État de connexion Supabase
+  /supabase/sql:
+    get:
+      summary: Récupération des scripts SQL de migration (001 ou 002)
+      parameters:
+        - name: file
+          in: query
+          schema:
+            type: string
+            enum: ['001', '002']
+      responses:
+        '200':
+          description: Contenu SQL
+  /supabase/sync:
+    post:
+      summary: Synchronisation du pont Supabase PostgreSQL
+      responses:
+        '200':
+          description: Statut après synchronisation
+  /suppliers:
+    post:
+      summary: Création d'un fournisseur (droit suppliers)
+      responses:
+        '201':
+          description: Fournisseur créé
+  /suppliers/{id}:
+    patch:
+      summary: Mise à jour d'un fournisseur (droit suppliers)
+      responses:
+        '200':
+          description: Fournisseur mis à jour
+  /suppliers/{id}/notes:
+    post:
+      summary: Ajout d'une note CRM interne (droit suppliers)
+      responses:
+        '201':
+          description: Note enregistrée
+  /categories:
+    post:
+      summary: Création d'une catégorie (droit catalog)
+      responses:
+        '201':
+          description: Catégorie créée
+  /categories/{id}:
+    patch:
+      summary: Mise à jour d'une catégorie (droit catalog)
+      responses:
+        '200':
+          description: Catégorie mise à jour
+  /catalog/check-duplicates:
+    post:
+      summary: Détection de produits similaires avant création
+      responses:
+        '200':
+          description: Correspondances potentielles
+  /products:
+    post:
+      summary: Création d'une fiche produit centralisée (droit catalog)
+      responses:
+        '201':
+          description: Produit créé
+  /products/{id}:
+    patch:
+      summary: Mise à jour prix public / publication / conformité (droit catalog)
+      responses:
+        '200':
+          description: Produit mis à jour
+  /offers:
+    post:
+      summary: Rattachement d'une offre fournisseur privée (droit catalog)
+      responses:
+        '201':
+          description: Offre créée
+  /offers/{id}/check-stock:
+    post:
+      summary: Vérification et mise à jour de stock fournisseur (droit inventory)
+      responses:
+        '200':
+          description: Stock vérifié
+  /inventory/sweep-stale:
+    post:
+      summary: Passage automatique en TO_CONFIRM des stocks obsolètes (droit inventory)
+      responses:
+        '200':
+          description: Nombre d'offres expirées
+  /orders:
+    post:
+      summary: Création d'une commande multi-fournisseurs (droit orders)
+      responses:
+        '201':
+          description: Commande et sous-commandes créées
+  /suborders/{id}/candidates:
+    get:
+      summary: Classement des fournisseurs éligibles pour une sous-commande
+      responses:
+        '200':
+          description: Liste scorée
+  /suborders/{id}/assign:
+    post:
+      summary: Attribution d'une sous-commande à une offre fournisseur (droit orders)
+      responses:
+        '200':
+          description: Sous-commande attribuée
+  /suborders/{id}/transition:
+    post:
+      summary: Transition contrôlée de la machine à états (droit orders)
+      responses:
+        '200':
+          description: Sous-commande mise à jour
+  /communications/preview:
+    post:
+      summary: Génération de message WhatsApp assisté
+      responses:
+        '200':
+          description: Texte et lien wa.me
+  /communications/log:
+    post:
+      summary: Journalisation d'un échange fournisseur (droit orders)
+      responses:
+        '201':
+          description: Échange enregistré
+  /couriers:
+    post:
+      summary: Ajout d'un livreur partenaire (droit logistics)
+      responses:
+        '201':
+          description: Livreur créé
+  /zones/{id}:
+    patch:
+      summary: Mise à jour d'une zone de livraison Abidjan (droit logistics)
+      responses:
+        '200':
+          description: Zone mise à jour
+  /payments/{id}/collect:
+    post:
+      summary: Enregistrement d'un encaissement COD ou Mobile Money (droit finance)
+      responses:
+        '200':
+          description: Paiement mis à jour
+  /settlements:
+    post:
+      summary: Validation d'un règlement fournisseur anti-doublon (droit finance)
+      responses:
+        '201':
+          description: Règlement enregistré
+  /expenses:
+    post:
+      summary: Enregistrement d'une dépense opérationnelle (droit finance)
+      responses:
+        '201':
+          description: Dépense enregistrée
+  /finance/export-csv:
+    get:
+      summary: Export CSV du grand livre FCFA (droit finance)
+      responses:
+        '200':
+          description: Fichier CSV UTF-8
+  /settings:
+    patch:
+      summary: Mise à jour des paramètres globaux (droit settings réel requis)
+      responses:
+        '200':
+          description: Paramètres mis à jour
+  /demo/reset:
+    post:
+      summary: Réinitialisation des données de démonstration (bloqué en production)
+      responses:
+        '200':
+          description: Données réinitialisées
+        '403':
+          description: Bloqué en production ou droit manquant

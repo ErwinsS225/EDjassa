@@ -1,0 +1,347 @@
+import { useEffect, useState } from 'react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+} from 'recharts';
+import { ArrowRight, RefreshCw } from 'lucide-react';
+import { formatDateTime, formatXOF, type DashboardMetrics } from '../../shared/types.ts';
+import { api, type BootstrapPayload } from '../lib/api.ts';
+
+type NavKey = 'dashboard' | 'suppliers' | 'catalog' | 'orders' | 'logistics' | 'finance' | 'settings';
+
+export function DashboardView({
+  data,
+  onNavigate,
+  onRefresh,
+  notify,
+}: {
+  data: BootstrapPayload;
+  onNavigate: (tab: NavKey, filterHint?: string) => void;
+  onRefresh: () => void;
+  notify: (type: 'success' | 'error', text: string) => void;
+}) {
+  const [period, setPeriod] = useState<'today' | '7d' | '30d' | 'all'>('30d');
+  const [metrics, setMetrics] = useState<DashboardMetrics>(data.metrics);
+  const [loadingPeriod, setLoadingPeriod] = useState(false);
+
+  useEffect(() => {
+    setMetrics(data.metrics);
+  }, [data.metrics]);
+
+  const changePeriod = async (next: 'today' | '7d' | '30d' | 'all') => {
+    setPeriod(next);
+    setLoadingPeriod(true);
+    try {
+      const m = await api.dashboard(next);
+      setMetrics(m);
+    } catch (err) {
+      notify('error', (err as Error).message);
+    } finally {
+      setLoadingPeriod(false);
+    }
+  };
+
+  const priorityActions = [
+    {
+      label: 'Commandes à attribuer',
+      count: metrics.subOrdersAwaitingAttribution,
+      tone: metrics.subOrdersAwaitingAttribution > 0 ? 'text-amber-700' : 'text-slate-500',
+      action: () => onNavigate('orders', 'PENDING'),
+    },
+    {
+      label: 'Confirmations fournisseur attendues',
+      count: metrics.subOrdersAwaitingSupplier,
+      tone: metrics.subOrdersAwaitingSupplier > 0 ? 'text-amber-700' : 'text-slate-500',
+      action: () => onNavigate('orders', 'AWAITING_SUPPLIER_CONFIRMATION'),
+    },
+    {
+      label: 'Ruptures à basculer',
+      count: metrics.subOrdersRejectedNeedingFailover,
+      tone: metrics.subOrdersRejectedNeedingFailover > 0 ? 'text-red-700' : 'text-slate-500',
+      action: () => onNavigate('orders', 'SUPPLIER_REJECTED'),
+    },
+    {
+      label: 'Stocks obsolètes ou à confirmer',
+      count: metrics.staleOffersCount,
+      tone: metrics.staleOffersCount > 0 ? 'text-amber-700' : 'text-slate-500',
+      action: () => onNavigate('catalog', 'STOCKS'),
+    },
+  ];
+
+  return (
+    <div className="space-y-6 animate-panel-in">
+      {/* En-tête de section + filtre de période */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">Tableau de bord opérationnel</h1>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Abidjan, Côte d’Ivoire · Valeurs financières calculées en entiers FCFA (XOF)
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-0.5 p-1 bg-slate-200/70 rounded-lg">
+            {[
+              { id: 'today', label: "Aujourd'hui" },
+              { id: '7d', label: '7 jours' },
+              { id: '30d', label: '30 jours' },
+              { id: 'all', label: 'Tout' },
+            ].map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => changePeriod(p.id as typeof period)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  period === p.id ? 'bg-white text-slate-900' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={onRefresh}
+            className="p-2 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 shrink-0"
+            title="Actualiser"
+            aria-label="Actualiser les indicateurs"
+          >
+            <RefreshCw className={`w-4 h-4 ${loadingPeriod ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+      </div>
+
+      {/* Bandeau d'actions prioritaires */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 bg-white border border-slate-200 rounded-lg divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+        {priorityActions.map((item) => (
+          <button
+            key={item.label}
+            type="button"
+            onClick={item.action}
+            className="flex flex-col items-start justify-between p-4 text-left hover:bg-slate-50 transition-colors group"
+          >
+            <span className="text-xs text-slate-500">{item.label}</span>
+            <div className="mt-2 w-full flex items-center justify-between">
+              <span className={`font-mono font-tabular text-2xl font-semibold ${item.tone}`}>
+                {item.count}
+              </span>
+              <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-all" />
+            </div>
+          </button>
+        ))}
+      </div>
+
+      {/* Indicateurs financiers strictement séparés */}
+      <div>
+        <div className="flex items-baseline justify-between mb-3">
+          <h2 className="text-sm font-semibold text-slate-900">Synthèse financière (distinction stricte)</h2>
+          <button
+            type="button"
+            onClick={() => onNavigate('finance')}
+            className="text-xs font-medium text-teal-700 hover:text-teal-800 whitespace-nowrap"
+          >
+            Ouvrir la comptabilité
+          </button>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <KpiBlock
+            label="Chiffre d’affaires commandé"
+            value={formatXOF(metrics.orderedGmvXof)}
+            meta={`${metrics.totalOrders} commandes actives`}
+          />
+          <KpiBlock
+            label="Trésorerie réellement encaissée"
+            value={formatXOF(metrics.cashCollectedXof)}
+            meta={`COD en attente : ${formatXOF(metrics.pendingCodXof)}`}
+            accent={metrics.cashCollectedXof > 0 ? 'text-emerald-700' : 'text-slate-900'}
+          />
+          <KpiBlock
+            label="Marge commerciale brute"
+            value={formatXOF(metrics.grossCommercialMarginXof)}
+            meta={`Coût fournisseur engagé : ${formatXOF(metrics.supplierCostCommittedXof)}`}
+          />
+          <KpiBlock
+            label="Solde dû aux fournisseurs"
+            value={formatXOF(metrics.supplierDuePayableXof)}
+            meta={`Déjà réglé : ${formatXOF(metrics.supplierPaidXof)}`}
+            accent={metrics.supplierDuePayableXof > 0 ? 'text-amber-700' : 'text-slate-900'}
+          />
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
+          <KpiBlock
+            label="Frais logistiques supportés"
+            value={formatXOF(metrics.logisticsBorneXof)}
+            meta={`Facturés clients : ${formatXOF(metrics.logisticsChargedXof)}`}
+          />
+          <KpiBlock
+            label="Frais paiement & dépenses"
+            value={formatXOF(metrics.paymentFeesXof + metrics.expensesXof)}
+            meta={`Commissions : ${formatXOF(metrics.paymentFeesXof)} · Dép. : ${formatXOF(metrics.expensesXof)}`}
+          />
+          <KpiBlock
+            label="Résultat opérationnel estimé"
+            value={formatXOF(metrics.netOperatingResultXof)}
+            meta="Basé uniquement sur les fonds encaissés"
+            accent={metrics.netOperatingResultXof >= 0 ? 'text-slate-900' : 'text-red-700'}
+          />
+        </div>
+      </div>
+
+      {/* Graphique d'activité & Répartition réseau */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2 bg-white border border-slate-200 rounded-lg p-5">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Évolution 7 derniers jours</h2>
+              <p className="text-xs text-slate-500">Comparaison montant commandé vs encaissé vs marge brute (FCFA)</p>
+            </div>
+          </div>
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={metrics.dailySeries} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                <YAxis
+                  tick={{ fontSize: 11, fill: '#64748B' }}
+                  axisLine={false}
+                  tickLine={false}
+                  tickFormatter={(v) => `${Math.round(v / 1000)}k`}
+                />
+                <Tooltip
+                  formatter={(value: unknown, name: unknown) => [formatXOF(Number(value)), String(name)]}
+                  contentStyle={{
+                    borderRadius: 6,
+                    border: '1px solid #E2E8F0',
+                    fontSize: 12,
+                  }}
+                />
+                <Bar dataKey="gmvXof" name="Commandé" fill="#0F172A" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="collectedXof" name="Encaissé" fill="#0F766E" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="marginXof" name="Marge brute" fill="#94A3B8" radius={[3, 3, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">Santé du réseau dropshipping</h2>
+            <p className="text-xs text-slate-500 mb-4">Couverture opérationnelle sans stock propre</p>
+
+            <dl className="divide-y divide-slate-100 text-sm">
+              <StatRow label="Fournisseurs actifs" value={String(metrics.activeSuppliersCount)} />
+              <StatRow
+                label="Sans compte numérique (Manuel / WhatsApp)"
+                value={String(metrics.suppliersWithoutAccountCount)}
+              />
+              <StatRow label="Produits publiés" value={String(metrics.publishedProductsCount)} />
+              <StatRow label="Produits en attente de validation" value={String(metrics.pendingProductsCount)} />
+              <StatRow label="Offres en stock faible" value={String(metrics.lowStockOffersCount)} />
+              <StatRow label="Offres en rupture" value={String(metrics.outOfStockOffersCount)} />
+            </dl>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('suppliers')}
+            className="mt-4 w-full py-2 px-3 rounded-md border border-slate-300 text-xs font-medium text-slate-800 hover:bg-slate-50 transition-colors"
+          >
+            Gérer les fournisseurs
+          </button>
+        </div>
+      </div>
+
+      {/* Catégories & Journal récent */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200">
+            <h2 className="text-sm font-semibold text-slate-900">Performance par catégorie</h2>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 font-medium">
+                  <th className="text-left px-5 py-2.5">Catégorie</th>
+                  <th className="text-right px-4 py-2.5">Unités</th>
+                  <th className="text-right px-4 py-2.5">Ventes</th>
+                  <th className="text-right px-5 py-2.5">Marge brute</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {metrics.revenueByCategory.map((cat) => (
+                  <tr key={cat.name} className="hover:bg-slate-50">
+                    <td className="px-5 py-3 text-slate-900 font-medium">{cat.name}</td>
+                    <td className="px-4 py-3 text-right font-mono font-tabular text-slate-600">{cat.count}</td>
+                    <td className="px-4 py-3 text-right font-mono font-tabular text-slate-900">
+                      {formatXOF(cat.salesXof)}
+                    </td>
+                    <td className="px-5 py-3 text-right font-mono font-tabular text-teal-700">
+                      {formatXOF(cat.marginXof)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-slate-900">Activité opérationnelle récente</h2>
+            <button
+              type="button"
+              onClick={() => onNavigate('settings')}
+              className="text-xs font-medium text-slate-600 hover:text-slate-900"
+            >
+              Journal complet
+            </button>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {data.auditLogs.slice(0, 5).map((log) => (
+              <div key={log.id} className="px-5 py-3">
+                <p className="text-sm text-slate-900 leading-snug">{log.summary}</p>
+                <p className="text-xs text-slate-500 mt-0.5 font-mono font-tabular">
+                  {log.actor} · {formatDateTime(log.createdAt)}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function KpiBlock({
+  label,
+  value,
+  meta,
+  accent = 'text-slate-900',
+}: {
+  label: string;
+  value: string;
+  meta: string;
+  accent?: string;
+}) {
+  return (
+    <div className="bg-white border border-slate-200 rounded-lg p-4">
+      <p className="text-xs text-slate-500">{label}</p>
+      <p className={`mt-1.5 text-xl font-semibold font-mono font-tabular ${accent}`}>{value}</p>
+      <p className="mt-1 text-xs text-slate-500 font-tabular truncate">{meta}</p>
+    </div>
+  );
+}
+
+function StatRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="py-2.5 flex items-center justify-between gap-4">
+      <dt className="text-slate-600">{label}</dt>
+      <dd className="font-mono font-tabular font-semibold text-slate-900">{value}</dd>
+    </div>
+  );
+}

@@ -1,0 +1,53 @@
+import { ArrowRight } from 'lucide-react';
+import type { StorefrontProduct } from '../../lib/storefrontApi.ts';
+import { ProductCard } from './ProductCard.tsx';
+
+export function HomeArrivalsSection({
+  products,
+  onViewAllNewest,
+  onSelectProduct,
+  onQuickAdd,
+}: {
+  products: StorefrontProduct[];
+  onViewAllNewest: () => void;
+  onSelectProduct: (product: StorefrontProduct) => void;
+  onQuickAdd: (product: StorefrontProduct) => void;
+}) {
+  const newest = [...products]
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, 3);
+
+  if (newest.length === 0) return null;
+
+  return (
+    <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 pb-4">
+        <div>
+          <p className="text-xs font-medium text-teal-800">Mis en ligne récemment</p>
+          <h2 className="text-2xl font-semibold text-slate-900 tracking-tight mt-0.5">
+            Nouveaux arrivages
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={onViewAllNewest}
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-900 hover:text-teal-800 whitespace-nowrap"
+        >
+          Voir les nouveautés
+          <ArrowRight className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
+        {newest.map((p) => (
+          <ProductCard
+            key={p.id}
+            product={p}
+            onSelect={onSelectProduct}
+            onQuickAdd={onQuickAdd}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,150 @@
+import { Banknote, MapPin, Phone, ShieldCheck } from 'lucide-react';
+import type { StorefrontCategory } from '../../lib/storefrontApi.ts';
+import type { StorefrontRoute } from './MarketplaceHeader.tsx';
+
+export function StorefrontFooter({
+  platformName,
+  categories,
+  returnPolicyDays,
+  customerName,
+  onSelectCategory,
+  onViewNewest,
+  onNavigate,
+}: {
+  platformName: string;
+  categories: StorefrontCategory[];
+  returnPolicyDays: number;
+  customerName: string | null;
+  onSelectCategory: (categoryId: string) => void;
+  onViewNewest: () => void;
+  onNavigate: (route: StorefrontRoute) => void;
+}) {
+  return (
+    <footer className="bg-black text-neutral-300 mt-20 border-t border-neutral-800">
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-14 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10">
+        {/* Colonne Marque */}
+        <div className="lg:col-span-4 space-y-4">
+          <p className="font-display text-xl font-bold tracking-tight text-white">
+            {platformName || 'BabiSource'}
+          </p>
+          <p className="text-sm text-neutral-400 leading-relaxed max-w-sm">
+            Marketplace multi-partenaires à Abidjan. Chaque commande est confirmée auprès de nos commerçants partenaires avant départ du livreur, avec retour possible sous {returnPolicyDays} jours.
+          </p>
+          <div className="space-y-2 pt-1 text-xs text-neutral-400">
+            <p className="inline-flex items-center gap-2">
+              <MapPin className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+              <span>Abidjan, Côte d’Ivoire · Africa/Abidjan</span>
+            </p>
+            <p className="inline-flex items-center gap-2">
+              <Phone className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+              <span className="font-mono">+225 · Support commandes & suivi</span>
+            </p>
+          </div>
+        </div>
+
+        {/* Colonne Catégories */}
+        <div className="lg:col-span-3 space-y-4">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
+            Catégories
+          </h3>
+          <ul className="space-y-2.5 text-sm text-neutral-400">
+            {categories.map((c) => (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  onClick={() => onSelectCategory(c.id)}
+                  className="hover:text-teal-300 transition-colors text-left"
+                >
+                  {c.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {/* Colonne Service client */}
+        <div className="lg:col-span-2 space-y-4">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
+            Boutique
+          </h3>
+          <ul className="space-y-2.5 text-sm text-neutral-400">
+            <li>
+              <button
+                type="button"
+                onClick={() => onNavigate('home')}
+                className="hover:text-teal-300 transition-colors"
+              >
+                Accueil
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                onClick={() => onNavigate('catalog')}
+                className="hover:text-teal-300 transition-colors"
+              >
+                Tout le catalogue
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                onClick={onViewNewest}
+                className="hover:text-teal-300 transition-colors"
+              >
+                Nouveaux arrivages
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                onClick={() => onNavigate('track')}
+                className="hover:text-teal-300 transition-colors"
+              >
+                Suivre ma commande
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                onClick={() => onNavigate(customerName ? 'account' : 'login')}
+                className="hover:text-teal-300 transition-colors"
+              >
+                {customerName ? 'Mon compte' : 'Connexion / Inscription'}
+              </button>
+            </li>
+          </ul>
+        </div>
+
+        {/* Colonne Paiements & garanties */}
+        <div className="lg:col-span-3 space-y-4">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
+            Paiements & confiance
+          </h3>
+          <div className="space-y-2.5 text-xs text-neutral-400">
+            <p className="inline-flex items-start gap-2 leading-relaxed">
+              <Banknote className="w-4 h-4 text-teal-400 shrink-0 mt-0.5" />
+              <span>Espèces à la livraison (COD) avec monnaie préparée sur demande.</span>
+            </p>
+            <p className="inline-flex items-start gap-2 leading-relaxed">
+              <ShieldCheck className="w-4 h-4 text-teal-400 shrink-0 mt-0.5" />
+              <span>Wave · Orange Money · MTN MoMo · Moov Money après confirmation de stock.</span>
+            </p>
+          </div>
+          <p className="pt-2 text-[11px] font-mono text-neutral-500">
+            Devise unique : FCFA (XOF)
+          </p>
+        </div>
+      </div>
+
+      <div className="border-t border-neutral-800/90">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-neutral-500">
+          <span>© 2026 {platformName || 'BabiSource'}. Tous droits réservés.</span>
+          <span className="text-neutral-400">
+            Livraison à domicile sur Abidjan · Paiement sécurisé & espèces
+          </span>
+        </div>
+      </div>
+    </footer>
+  );
+}

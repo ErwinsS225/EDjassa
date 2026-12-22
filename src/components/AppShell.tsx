@@ -1,0 +1,224 @@
+import { useState, type ReactNode } from 'react';
+import {
+  LayoutDashboard,
+  Store,
+  Package,
+  ShoppingCart,
+  Truck,
+  Wallet,
+  Settings,
+  Menu,
+  X,
+  PanelLeftClose,
+  PanelLeftOpen,
+  LogOut,
+  ExternalLink,
+} from 'lucide-react';
+import { ROLE_LABELS } from '../../shared/types.ts';
+import type { AuthUser, BootstrapPayload } from '../lib/api.ts';
+
+export type NavKey = 'dashboard' | 'suppliers' | 'catalog' | 'orders' | 'logistics' | 'finance' | 'settings';
+
+const NAV_ITEMS: Array<{ key: NavKey; label: string; icon: typeof LayoutDashboard }> = [
+  { key: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
+  { key: 'suppliers', label: 'Fournisseurs', icon: Store },
+  { key: 'catalog', label: 'Catalogue & stocks', icon: Package },
+  { key: 'orders', label: 'Commandes', icon: ShoppingCart },
+  { key: 'logistics', label: 'Logistique', icon: Truck },
+  { key: 'finance', label: 'Comptabilité FCFA', icon: Wallet },
+  { key: 'settings', label: 'Paramètres & audit', icon: Settings },
+];
+
+export function AppShell({
+  activeNav,
+  onNavigate,
+  user,
+  onLogout,
+  onOpenStorefront,
+  data,
+  children,
+}: {
+  activeNav: NavKey;
+  onNavigate: (tab: NavKey, filterHint?: string) => void;
+  user: AuthUser;
+  onLogout: () => void;
+  onOpenStorefront: () => void;
+  data: BootstrapPayload | null;
+  children: ReactNode;
+}) {
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const activeNavLabel = NAV_ITEMS.find((i) => i.key === activeNav)?.label || '';
+
+  const handleNav = (key: NavKey, hint?: string) => {
+    onNavigate(key, hint);
+    setMobileMenuOpen(false);
+  };
+
+  return (
+    <div className="min-h-screen flex bg-[#F6F7F8] text-[#0F172A]">
+      <aside
+        className={`hidden md:flex flex-col bg-[#0F172A] text-slate-200 border-r border-slate-800 shrink-0 transition-[width] duration-200 ${
+          sidebarCollapsed ? 'w-16' : 'w-60'
+        }`}
+      >
+        <div className="h-14 px-4 flex items-center justify-between border-b border-slate-800">
+          {!sidebarCollapsed && (
+            <span className="font-display font-bold text-base tracking-tight text-white whitespace-nowrap">
+              BabiSource
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((v) => !v)}
+            className="p-1.5 rounded text-slate-400 hover:text-white hover:bg-slate-800"
+            aria-label={sidebarCollapsed ? 'Déplier le menu' : 'Réduire le menu'}
+          >
+            {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+          </button>
+        </div>
+
+        <nav className="flex-1 py-4 px-2 space-y-1">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeNav === item.key;
+            const badgeCount =
+              item.key === 'orders' && data
+                ? data.metrics.subOrdersAwaitingAttribution + data.metrics.subOrdersRejectedNeedingFailover
+                : item.key === 'catalog' && data
+                  ? data.metrics.staleOffersCount
+                  : 0;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => handleNav(item.key)}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
+                  active
+                    ? 'bg-teal-700/20 text-white'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+                }`}
+                title={sidebarCollapsed ? item.label : undefined}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                {!sidebarCollapsed && <span className="flex-1 text-left truncate">{item.label}</span>}
+                {!sidebarCollapsed && badgeCount > 0 && (
+                  <span className="font-mono text-xs text-amber-300 font-semibold">{badgeCount}</span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="px-3 py-3 border-t border-slate-800 space-y-2">
+          {!sidebarCollapsed && (
+            <div className="px-1 text-xs text-slate-400">
+              <p className="text-slate-200 font-medium truncate">{user.displayName}</p>
+              <p className="mt-0.5 truncate">{ROLE_LABELS[user.effectiveRole]}</p>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={onOpenStorefront}
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
+            title="Voir la boutique publique"
+          >
+            <ExternalLink className="w-4 h-4 shrink-0" />
+            {!sidebarCollapsed && <span>Boutique publique</span>}
+          </button>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
+            title="Se déconnecter"
+          >
+            <LogOut className="w-4 h-4 shrink-0" />
+            {!sidebarCollapsed && <span>Déconnexion</span>}
+          </button>
+        </div>
+      </aside>
+
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 md:hidden flex bg-slate-900/50" onClick={() => setMobileMenuOpen(false)}>
+          <aside className="w-64 bg-[#0F172A] text-slate-200 h-full flex flex-col" onClick={(e) => e.stopPropagation()}>
+            <div className="h-14 px-4 flex items-center justify-between border-b border-slate-800">
+              <span className="font-display font-bold text-base text-white">BabiSource</span>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="p-1.5 text-slate-400 hover:text-white"
+                aria-label="Fermer le menu"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <nav className="flex-1 py-4 px-2 space-y-1">
+              {NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const active = activeNav === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => handleNav(item.key)}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium ${
+                      active ? 'bg-teal-700/20 text-white' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+            <div className="p-3 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={onLogout}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-xs text-slate-300 hover:bg-slate-800"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Déconnexion</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="h-14 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="md:hidden p-1.5 rounded text-slate-600 hover:bg-slate-100"
+              aria-label="Ouvrir le menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <div className="flex items-center gap-2 text-sm min-w-0">
+              <span className="text-slate-400 whitespace-nowrap hidden sm:inline">Back-office</span>
+              <span className="text-slate-300 hidden sm:inline">/</span>
+              <span className="font-medium text-slate-900 truncate whitespace-nowrap">{activeNavLabel}</span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4 shrink-0">
+            <span className="hidden sm:inline text-xs text-slate-500 whitespace-nowrap">
+              {user.email} · <strong className="text-slate-800">{ROLE_LABELS[user.effectiveRole]}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => handleNav('orders', 'PENDING')}
+              className="px-3.5 py-1.5 rounded-md bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 whitespace-nowrap shrink-0"
+            >
+              File de commandes
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">{children}</main>
+      </div>
+    </div>
+  );
+}
