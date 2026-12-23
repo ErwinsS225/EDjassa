@@ -5,6 +5,7 @@ import type express from 'express';
 import { hasPermission, type RoleCode } from '../../shared/types.ts';
 import { loadState } from '../store.ts';
 import { getSupabaseClient } from '../supabase.ts';
+import { verifyStaffCredentials } from '../lib/staffUsers.ts';
 
 export interface AuthContext {
   userId: string;
@@ -12,6 +13,8 @@ export interface AuthContext {
   displayName: string;
   role: RoleCode;
   effectiveRole: RoleCode;
+  supplierId?: string | null;
+  courierId?: string | null;
   authSource: 'supabase' | 'local_admin';
 }
 
@@ -44,7 +47,12 @@ const VALID_ROLES = new Set<RoleCode>([
   'ORDER_OPERATOR',
   'FINANCE_MANAGER',
   'LOGISTICS_MANAGER',
+  'CUSTOMER_SUPPORT',
+  'SUPPLIER',
+  'COURIER',
 ]);
+
+const PORTAL_ONLY_ROLES = new Set<RoleCode>(['SUPPLIER', 'COURIER']);
 
 // Anti-brute-force léger en mémoire par IP (10 tentatives / 5 min)
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
@@ -128,30 +136,42 @@ export function claimFirstAdmin(email: string, displayName: string, password: st
 export function verifyLocalAdminCredentials(
   email: string,
   password: string
-): { userId: string; email: string; displayName: string; role: RoleCode } | null {
+): {
+  userId: string;
+  email: string;
+  displayName: string;
+  role: RoleCode;
+  supplierId?: string | null;
+  courierId?: string | null;
+} | null {
   const envPasscode = process.env.ADMIN_PASSCODE?.trim();
-  if (envPasscode) {
-    if (!safeEqualText(password, envPasscode)) return null;
+  if (envPasscode && safeEqualText(password, envPasscode)) {
     return {
       userId: 'local-env-admin',
       email: email.trim().toLowerCase() || 'admin@babisource.ci',
       displayName: 'Super Administrateur',
       role: 'SUPER_ADMIN',
+      supplierId: null,
+      courierId: null,
     };
   }
   const rec = readLocalAdmin();
-  if (!rec) return null;
-  if (email.trim().toLowerCase() !== rec.email) return null;
-  const candidateHash = hashPassword(password, rec.salt);
-  const expectedHash = Buffer.from(rec.passwordHash, 'hex');
-  if (candidateHash.length !== expectedHash.length) return null;
-  if (!crypto.timingSafeEqual(candidateHash, expectedHash)) return null;
-  return {
-    userId: 'local-claimed-admin',
-    email: rec.email,
-    displayName: rec.displayName,
-    role: 'SUPER_ADMIN',
-  };
+  if (rec && email.trim().toLowerCase() === rec.email) {
+    const candidateHash = hashPassword(password, rec.salt);
+    const expectedHash = Buffer.from(rec.passwordHash, 'hex');
+    if (candidateHash.length === expectedHash.length && crypto.timingSafeEqual(candidateHash, expectedHash)) {
+      return {
+        userId: 'local-claimed-admin',
+        email: rec.email,
+        displayName: rec.displayName,
+        role: 'SUPER_ADMIN',
+        supplierId: null,
+        courierId: null,
+      };
+    }
+    return null;
+  }
+  return verifyStaffCredentials(email, password);
 }
 
 export function issueLocalSessionToken(user: {
@@ -159,12 +179,16 @@ export function issueLocalSessionToken(user: {
   email: string;
   displayName: string;
   role: RoleCode;
+  supplierId?: string | null;
+  courierId?: string | null;
 }): string {
   const payload = {
     uid: user.userId,
     email: user.email,
     name: user.displayName,
     role: user.role,
+    sid: user.supplierId ?? null,
+    cid: user.courierId ?? null,
     exp: Date.now() + TOKEN_TTL_MS,
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
@@ -187,6 +211,8 @@ function verifyLocalSessionToken(token: string): Omit<AuthContext, 'effectiveRol
       email: string;
       name: string;
       role: RoleCode;
+      sid?: string | null;
+      cid?: string | null;
       exp: number;
     };
     if (!payload.exp || Date.now() > payload.exp) return null;
@@ -196,6 +222,8 @@ function verifyLocalSessionToken(token: string): Omit<AuthContext, 'effectiveRol
       email: payload.email,
       displayName: payload.name,
       role: payload.role,
+      supplierId: payload.sid ?? null,
+      courierId: payload.cid ?? null,
       authSource: 'local_admin',
     };
   } catch {
@@ -210,7 +238,9 @@ async function verifySupabaseBearerToken(token: string): Promise<Omit<AuthContex
   if (error || !data?.user) return null;
 
   let resolvedRole: RoleCode = 'ORDER_OPERATOR';
-  // Lecture sécurisée du rôle depuis public.user_roles (migration 002)
+  let supplierId: string | null = null;
+  let courierId: string | null = null;
+  // Lecture sécurisée du rôle depuis public.user_roles (migration 002 & 005)
   const { data: roleRows, error: roleErr } = await sb
     .from('user_roles')
     .select('role_code')
@@ -225,12 +255,26 @@ async function verifySupabaseBearerToken(token: string): Promise<Omit<AuthContex
       'CATALOG_MANAGER',
       'LOGISTICS_MANAGER',
       'ORDER_OPERATOR',
+      'CUSTOMER_SUPPORT',
+      'SUPPLIER',
+      'COURIER',
     ];
     const match = priority.find((p) => codes.includes(p));
-    if (!match) return null; // Rôle non back-office (ex: CUSTOMER / SUPPLIER)
+    if (!match) return null;
     resolvedRole = match;
+
+    if (resolvedRole === 'SUPPLIER' || resolvedRole === 'COURIER') {
+      const { data: prof } = await sb
+        .from('profiles')
+        .select('supplier_id, courier_id')
+        .eq('id', data.user.id)
+        .maybeSingle();
+      if (prof) {
+        supplierId = (prof.supplier_id as string | null) ?? null;
+        courierId = (prof.courier_id as string | null) ?? null;
+      }
+    }
   } else if (roleErr) {
-    // Table user_roles non encore déployée : refuser tout accès privilégié sauf si aucun RBAC déployé et premier utilisateur
     return null;
   }
 
@@ -242,6 +286,8 @@ async function verifySupabaseBearerToken(token: string): Promise<Omit<AuthContex
       data.user.email ||
       'Opérateur',
     role: resolvedRole,
+    supplierId,
+    courierId,
     authSource: 'supabase',
   };
 }
@@ -290,6 +336,30 @@ export async function requireAuth(
   }
 }
 
+export async function requireBackOfficeAuth(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+) {
+  try {
+    const auth = req.auth || (await resolveAuthFromRequest(req));
+    if (!auth) {
+      res.status(401).json({ error: 'Authentification requise. Veuillez vous connecter.' });
+      return;
+    }
+    if (PORTAL_ONLY_ROLES.has(auth.role)) {
+      res.status(403).json({
+        error: 'Accès réservé à l’équipe back-office. Utilisez votre espace portail dédié.',
+      });
+      return;
+    }
+    req.auth = auth;
+    next();
+  } catch {
+    res.status(401).json({ error: 'Session invalide ou expirée.' });
+  }
+}
+
 export function requirePermission(permission: string, options?: { useRealRoleOnly?: boolean }) {
   return async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
@@ -303,6 +373,29 @@ export function requirePermission(permission: string, options?: { useRealRoleOnl
       if (!hasPermission(roleToCheck, permission)) {
         res.status(403).json({
           error: `Action refusée pour le rôle ${roleToCheck} (droit requis : ${permission}).`,
+        });
+        return;
+      }
+      next();
+    } catch {
+      res.status(401).json({ error: 'Session invalide.' });
+    }
+  };
+}
+
+export function requireAnyPermission(permissions: string[], options?: { useRealRoleOnly?: boolean }) {
+  return async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+      const auth = req.auth || (await resolveAuthFromRequest(req));
+      if (!auth) {
+        res.status(401).json({ error: 'Authentification requise.' });
+        return;
+      }
+      req.auth = auth;
+      const roleToCheck = options?.useRealRoleOnly ? auth.role : auth.effectiveRole;
+      if (!permissions.some((perm) => hasPermission(roleToCheck, perm))) {
+        res.status(403).json({
+          error: `Action refusée pour le rôle ${roleToCheck} (droit requis : ${permissions.join(' ou ')}).`,
         });
         return;
       }

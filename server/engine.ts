@@ -366,12 +366,20 @@ export function recomputeOrderOverallStatus(orderId: string, state: DatabaseStat
   const statuses = subs.map((s) => s.status);
   if (statuses.every((s) => s === 'CANCELLED')) {
     order.overallStatus = 'CANCELLED';
+  } else if (statuses.every((s) => s === 'REFUNDED')) {
+    order.overallStatus = 'REFUNDED';
   } else if (statuses.every((s) => s === 'COMPLETED')) {
     order.overallStatus = 'COMPLETED';
-  } else if (statuses.some((s) => s === 'SUPPLIER_REJECTED')) {
-    order.overallStatus = 'SUPPLIER_REJECTED';
   } else if (statuses.some((s) => s === 'DISPUTED')) {
     order.overallStatus = 'DISPUTED';
+  } else if (statuses.some((s) => s === 'SUPPLIER_REJECTED')) {
+    order.overallStatus = 'SUPPLIER_REJECTED';
+  } else if (statuses.some((s) => s === 'RETURN_REQUESTED')) {
+    order.overallStatus = 'RETURN_REQUESTED';
+  } else if (statuses.every((s) => s === 'RETURNED' || s === 'REFUNDED' || s === 'CANCELLED')) {
+    order.overallStatus = statuses.some((s) => s === 'RETURNED') ? 'RETURNED' : 'REFUNDED';
+  } else if (statuses.some((s) => s === 'RETURNED' || s === 'REFUNDED')) {
+    order.overallStatus = 'RETURNED';
   } else if (statuses.every((s) => ['DELIVERED', 'PAYMENT_PENDING', 'PAYMENT_CONFIRMED', 'COMPLETED'].includes(s))) {
     const pay = state.payments.find((p) => p.orderId === orderId);
     if (pay && (pay.status === 'COLLECTED' || pay.status === 'REMITTED')) {
@@ -391,22 +399,56 @@ export function recomputeOrderOverallStatus(orderId: string, state: DatabaseStat
   order.updatedAt = new Date().toISOString();
 }
 
-export function computeDashboardMetrics(period: string, state: DatabaseState): DashboardMetrics {
-  const now = Date.now();
-  const minTime =
-    period === 'today'
-      ? now - 24 * 3600 * 1000
-      : period === '7d'
-        ? now - 7 * 24 * 3600 * 1000
-        : period === '30d'
-          ? now - 30 * 24 * 3600 * 1000
-          : 0;
+export function computeDashboardMetrics(
+  period: string,
+  state: DatabaseState,
+  range?: { start?: string; end?: string }
+): DashboardMetrics {
+  const nowDate = new Date();
+  const now = nowDate.getTime();
+  const startOfToday = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()).getTime();
+  const dayMs = 24 * 3600 * 1000;
 
-  const orders = state.orders.filter((o) => new Date(o.createdAt).getTime() >= minTime);
+  let minTime = 0;
+  let maxTime = Number.POSITIVE_INFINITY;
+
+  if (period === 'today') {
+    minTime = startOfToday;
+  } else if (period === 'yesterday') {
+    minTime = startOfToday - dayMs;
+    maxTime = startOfToday - 1;
+  } else if (period === '7d') {
+    minTime = now - 7 * dayMs;
+  } else if (period === '30d') {
+    minTime = now - 30 * dayMs;
+  } else if (period === 'this_month') {
+    minTime = new Date(nowDate.getFullYear(), nowDate.getMonth(), 1).getTime();
+  } else if (period === 'last_month') {
+    minTime = new Date(nowDate.getFullYear(), nowDate.getMonth() - 1, 1).getTime();
+    maxTime = new Date(nowDate.getFullYear(), nowDate.getMonth(), 1).getTime() - 1;
+  } else if (period === 'year') {
+    minTime = new Date(nowDate.getFullYear(), 0, 1).getTime();
+  } else if (period === 'custom') {
+    if (range?.start) {
+      const parsedStart = new Date(`${range.start}T00:00:00Z`).getTime();
+      if (!Number.isNaN(parsedStart)) minTime = parsedStart;
+    }
+    if (range?.end) {
+      const parsedEnd = new Date(`${range.end}T23:59:59.999Z`).getTime();
+      if (!Number.isNaN(parsedEnd)) maxTime = parsedEnd;
+    }
+  }
+
+  const inRange = (iso: string) => {
+    const t = new Date(iso).getTime();
+    return t >= minTime && t <= maxTime;
+  };
+
+  const orders = state.orders.filter((o) => inRange(o.createdAt));
   const orderIds = new Set(orders.map((o) => o.id));
   const subOrders = state.subOrders.filter((s) => orderIds.has(s.orderId));
   const payments = state.payments.filter((p) => orderIds.has(p.orderId));
-  const expenses = state.expenses.filter((e) => new Date(e.createdAt).getTime() >= minTime);
+  const expenses = state.expenses.filter((e) => inRange(e.createdAt));
 
   const nonCancelledOrders = orders.filter((o) => o.overallStatus !== 'CANCELLED' && o.overallStatus !== 'REFUNDED');
   const orderedGmvXof = nonCancelledOrders.reduce((sum, o) => sum + o.totalCustomerXof, 0);
@@ -420,7 +462,13 @@ export function computeDashboardMetrics(period: string, state: DatabaseState): D
     .filter((p) => p.status === 'REMITTED')
     .reduce((sum, p) => sum + p.collectedAmountXof, 0);
   const pendingCodXof = payments
-    .filter((p) => p.method === 'COD' && p.status !== 'COLLECTED' && p.status !== 'REMITTED')
+    .filter(
+      (p) =>
+        p.method === 'COD' &&
+        p.status !== 'COLLECTED' &&
+        p.status !== 'REMITTED' &&
+        p.status !== 'REFUNDED'
+    )
     .reduce((sum, p) => sum + Math.max(0, p.expectedAmountXof - p.collectedAmountXof), 0);
   const paymentFeesXof = payments.reduce((sum, p) => sum + p.paymentFeeXof, 0);
 
@@ -439,7 +487,7 @@ export function computeDashboardMetrics(period: string, state: DatabaseState): D
     .reduce((sum, s) => sum + s.supplierTotalCostXof, 0);
 
   const supplierPaidXof = state.settlements
-    .filter((st) => st.status === 'PAID' && new Date(st.createdAt).getTime() >= minTime)
+    .filter((st) => st.status === 'PAID' && inRange(st.createdAt))
     .reduce((sum, st) => sum + st.amountXof, 0);
 
   const expensesXof = expenses.reduce((sum, e) => sum + e.amountXof, 0);

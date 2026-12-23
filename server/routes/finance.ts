@@ -5,8 +5,10 @@ import { generateId, loadState, withTransaction } from '../store.ts';
 import { recomputeOrderOverallStatus } from '../engine.ts';
 import { escapeCsvCell, pushAudit } from '../lib/audit.ts';
 import { requirePermission } from '../middleware/auth.ts';
+import { financeExtrasRouter } from './financeExtras.ts';
 
 export const financeRouter = express.Router();
+financeRouter.use(financeExtrasRouter);
 
 financeRouter.post('/payments/:id/collect', requirePermission('finance'), async (req, res) => {
   const schema = z.object({
@@ -25,9 +27,13 @@ financeRouter.post('/payments/:id/collect', requirePermission('finance'), async 
     const payment = await withTransaction((state) => {
       const pay = state.payments.find((p) => p.id === req.params.id);
       if (!pay) throw Object.assign(new Error('Paiement introuvable.'), { status: 404 });
-      if (pay.status === 'REMITTED') {
+      if (pay.status === 'REMITTED' || pay.status === 'REFUNDED') {
         throw Object.assign(
-          new Error('Protection anti-doublon : cet encaissement est déjà reversé et verrouillé.'),
+          new Error(
+            pay.status === 'REFUNDED'
+              ? 'Paiement déjà remboursé et clôturé — encaissement bloqué.'
+              : 'Protection anti-doublon : cet encaissement est déjà reversé et verrouillé.'
+          ),
           { status: 409 }
         );
       }

@@ -31,8 +31,11 @@ export function pushAudit(
 }
 
 export function escapeCsvCell(value: unknown): string {
-  const s = String(value ?? '');
-  if (/[",;\n]/.test(s)) {
+  let s = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) {
+    s = `'${s}`;
+  }
+  if (/[",;\n\r]/.test(s)) {
     return `"${s.replace(/"/g, '""')}"`;
   }
   return s;

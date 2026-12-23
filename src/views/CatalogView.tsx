@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   AlertTriangle,
   MessageSquare,
+  FileSpreadsheet,
 } from 'lucide-react';
 import {
   formatDateTime,
@@ -23,6 +24,9 @@ import {
   StockStatusText,
 } from '../components/StatusText.tsx';
 import { WhatsAppModal } from '../components/WhatsAppModal.tsx';
+import { ImportExportModal } from '../components/catalog/ImportExportModal.tsx';
+import { BrandsPanel } from '../components/catalog/BrandsPanel.tsx';
+import { ProductMediaAndVariants } from '../components/catalog/ProductMediaAndVariants.tsx';
 
 export function CatalogView({
   data,
@@ -33,18 +37,26 @@ export function CatalogView({
   data: BootstrapPayload;
   onRefresh: () => void;
   notify: (type: 'success' | 'error', text: string) => void;
-  initialSubTab?: 'PRODUCTS' | 'STOCKS' | 'CATEGORIES';
+  initialSubTab?: 'PRODUCTS' | 'STOCKS' | 'CATEGORIES' | 'BRANDS';
 }) {
-  const [subTab, setSubTab] = useState<'PRODUCTS' | 'STOCKS' | 'CATEGORIES'>(initialSubTab);
+  const [subTab, setSubTab] = useState<'PRODUCTS' | 'STOCKS' | 'CATEGORIES' | 'BRANDS'>(initialSubTab);
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('ALL');
   const [selectedProdId, setSelectedProdId] = useState<string | null>(null);
   const [previewClientProdId, setPreviewClientProdId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [attachOfferOpen, setAttachOfferOpen] = useState(false);
   const [checkOffer, setCheckOffer] = useState<EnrichedOffer | null>(null);
   const [waContext, setWaContext] = useState<{ supplierId: string; supplierName: string } | null>(null);
   const [sweeping, setSweeping] = useState(false);
+  // Sélections actions groupées
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
+  const [selectedOfferIds, setSelectedOfferIds] = useState<string[]>([]);
+  const [bulkPct, setBulkPct] = useState<number>(5);
+  const [bulkTargetCat, setBulkTargetCat] = useState<string>('');
+  const [bulkTargetBrand, setBulkTargetBrand] = useState<string>('');
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   // Détection de doublons temps réel
   const [duplicates, setDuplicates] = useState<DuplicateMatch[]>([]);
@@ -300,6 +312,57 @@ export function CatalogView({
     }
   };
 
+  const toggleProductSelection = (id: string) => {
+    setSelectedProductIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const toggleAllProducts = () => {
+    const visibleIds = filteredProducts.map((p) => p.id);
+    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedProductIds.includes(id));
+    setSelectedProductIds(allSelected ? [] : visibleIds);
+  };
+
+  const toggleOfferSelection = (id: string) => {
+    setSelectedOfferIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const toggleAllOffers = () => {
+    const allIds = data.offers.map((o) => o.id);
+    const allSelected = allIds.length > 0 && allIds.every((id) => selectedOfferIds.includes(id));
+    setSelectedOfferIds(allSelected ? [] : allIds);
+  };
+
+  const runBulkProducts = async (payload: Record<string, unknown>, label: string) => {
+    if (selectedProductIds.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const res = await api.bulkUpdateProducts({ productIds: selectedProductIds, ...payload });
+      const skipNote = res.skipped.length > 0 ? ` (${res.skipped.length} ignoré(s))` : '';
+      notify('success', `${label} : ${res.updatedCount} produit(s) mis à jour${skipNote}.`);
+      setSelectedProductIds([]);
+      onRefresh();
+    } catch (err) {
+      notify('error', (err as Error).message);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const runBulkOffers = async (payload: Record<string, unknown>, label: string) => {
+    if (selectedOfferIds.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const res = await api.bulkUpdateOffers({ offerIds: selectedOfferIds, ...payload });
+      notify('success', `${label} : ${res.updatedCount} offre(s) mise(s) à jour.`);
+      setSelectedOfferIds([]);
+      onRefresh();
+    } catch (err) {
+      notify('error', (err as Error).message);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-5 animate-panel-in">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -309,7 +372,15 @@ export function CatalogView({
             Une fiche commerciale unique côté client, plusieurs offres fournisseurs privées côté back-office.
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-800 hover:bg-slate-50 whitespace-nowrap"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-teal-700" />
+            Import / Export CSV & Excel
+          </button>
           <button
             type="button"
             onClick={handleSweepStale}
@@ -332,11 +403,12 @@ export function CatalogView({
 
       {/* Sous-onglets */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex items-center gap-0.5 p-1 bg-slate-200/70 rounded-lg w-fit">
+        <div className="flex items-center gap-0.5 p-1 bg-slate-200/70 rounded-lg w-fit overflow-x-auto max-w-full">
           {[
             { id: 'PRODUCTS', label: `Produits centralisés (${data.products.length})` },
             { id: 'STOCKS', label: `Stocks & vérifications (${data.offers.length})` },
             { id: 'CATEGORIES', label: `Catégories (${data.categories.length})` },
+            { id: 'BRANDS', label: `Marques (${(data.brands || []).length})` },
           ].map((t) => (
             <button
               key={t.id}
@@ -379,49 +451,147 @@ export function CatalogView({
 
       {/* VUE PRODUITS CENTRALISÉS */}
       {subTab === 'PRODUCTS' && (
-        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 font-medium">
-                  <th className="text-left px-5 py-3">Produit commercial</th>
-                  <th className="text-left px-4 py-3">Catégorie</th>
-                  <th className="text-right px-4 py-3">Prix public</th>
-                  <th className="text-right px-4 py-3">Offres fourn.</th>
-                  <th className="text-right px-4 py-3">Meilleur PA (privé)</th>
-                  <th className="text-right px-4 py-3">Marge max</th>
-                  <th className="text-left px-4 py-3">Publication</th>
-                  <th className="text-right px-5 py-3">Aperçu</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredProducts.map((prod) => {
-                  const cat = data.categories.find((c) => c.id === prod.categoryId);
-                  const prodOffers = data.offers.filter((o) => o.productId === prod.id);
-                  const bestOffer = [...prodOffers].sort((a, b) => a.purchasePriceXof - b.purchasePriceXof)[0];
-                  const bestMargin = bestOffer ? prod.publicPriceXof - bestOffer.purchasePriceXof : 0;
-                  const bestMarginPct =
-                    bestOffer && prod.publicPriceXof > 0 ? Math.round((bestMargin / prod.publicPriceXof) * 100) : 0;
-                  const hasStale = prodOffers.some((o) => o.isActive && (o.isStale || o.stockStatus === 'TO_CONFIRM'));
+        <div className="space-y-3">
+          {selectedProductIds.length > 0 && (
+            <div className="px-4 py-3 rounded-lg bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3 text-xs">
+              <span className="font-semibold">
+                {selectedProductIds.length} produit(s) sélectionné(s)
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => runBulkProducts({ action: 'SET_STATUS', publicationStatus: 'PUBLISHED' }, 'Publication groupée')}
+                  className="px-2.5 py-1.5 rounded bg-teal-600 hover:bg-teal-500 font-medium disabled:opacity-50"
+                >
+                  Publier
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => runBulkProducts({ action: 'SET_STATUS', publicationStatus: 'SUSPENDED' }, 'Suspension groupée')}
+                  className="px-2.5 py-1.5 rounded bg-slate-700 hover:bg-slate-600 font-medium disabled:opacity-50"
+                >
+                  Suspendre
+                </button>
+                <div className="inline-flex items-center gap-1 bg-slate-800 rounded px-2 py-1">
+                  <input
+                    type="number"
+                    value={bulkPct}
+                    onChange={(e) => setBulkPct(Number(e.target.value))}
+                    className="w-12 bg-white text-slate-900 rounded px-1.5 py-0.5 text-xs font-mono"
+                  />
+                  <span>%</span>
+                  <button
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={() => runBulkProducts({ action: 'ADJUST_PRICE_PCT', pct: bulkPct, roundTo100: true }, 'Ajustement prix')}
+                    className="ml-1 px-2 py-0.5 rounded bg-teal-700 hover:bg-teal-600 text-[11px] font-medium"
+                  >
+                    Appliquer
+                  </button>
+                </div>
+                <select
+                  value={bulkTargetCat}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setBulkTargetCat(v);
+                    if (v) runBulkProducts({ action: 'ASSIGN_CATEGORY', categoryId: v }, 'Affectation catégorie');
+                    setBulkTargetCat('');
+                  }}
+                  className="rounded bg-white text-slate-900 px-2 py-1 text-xs"
+                >
+                  <option value="">Catégorie...</option>
+                  {data.categories.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+                <select
+                  value={bulkTargetBrand}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setBulkTargetBrand(v);
+                    if (v) runBulkProducts({ action: 'ASSIGN_BRAND', brandId: v }, 'Affectation marque');
+                    setBulkTargetBrand('');
+                  }}
+                  className="rounded bg-white text-slate-900 px-2 py-1 text-xs"
+                >
+                  <option value="">Marque...</option>
+                  {(data.brands || []).map((b) => (
+                    <option key={b.id} value={b.id}>{b.name}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setSelectedProductIds([])}
+                  className="text-slate-300 hover:text-white underline text-[11px]"
+                >
+                  Tout désélectionner
+                </button>
+              </div>
+            </div>
+          )}
 
-                  return (
-                    <tr
-                      key={prod.id}
-                      onClick={() => setSelectedProdId(prod.id)}
-                      className="hover:bg-slate-50 cursor-pointer transition-colors"
-                    >
-                      <td className="px-5 py-3">
-                        <div className="flex items-center gap-3">
-                          <ProductThumb src={prod.imageUrl} alt={prod.name} size="sm" />
-                          <div className="min-w-0">
-                            <p className="font-medium text-slate-900 truncate max-w-xs">{prod.name}</p>
-                            <p className="text-xs text-slate-500 font-mono">
-                              {prod.sku} · {prod.brand}
-                              {hasStale ? ' · stock à confirmer' : ''}
-                            </p>
+          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 font-medium">
+                    <th className="w-10 px-4 py-3 text-center">
+                      <input
+                        type="checkbox"
+                        checked={filteredProducts.length > 0 && filteredProducts.every((p) => selectedProductIds.includes(p.id))}
+                        onChange={toggleAllProducts}
+                        aria-label="Tout sélectionner"
+                      />
+                    </th>
+                    <th className="text-left px-3 py-3">Produit commercial</th>
+                    <th className="text-left px-4 py-3">Catégorie</th>
+                    <th className="text-right px-4 py-3">Prix public</th>
+                    <th className="text-right px-4 py-3">Offres fourn.</th>
+                    <th className="text-right px-4 py-3">Meilleur PA (privé)</th>
+                    <th className="text-right px-4 py-3">Marge max</th>
+                    <th className="text-left px-4 py-3">Publication</th>
+                    <th className="text-right px-5 py-3">Aperçu</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredProducts.map((prod) => {
+                    const cat = data.categories.find((c) => c.id === prod.categoryId);
+                    const prodOffers = data.offers.filter((o) => o.productId === prod.id);
+                    const bestOffer = [...prodOffers].sort((a, b) => a.purchasePriceXof - b.purchasePriceXof)[0];
+                    const bestMargin = bestOffer ? prod.publicPriceXof - bestOffer.purchasePriceXof : 0;
+                    const bestMarginPct =
+                      bestOffer && prod.publicPriceXof > 0 ? Math.round((bestMargin / prod.publicPriceXof) * 100) : 0;
+                    const hasStale = prodOffers.some((o) => o.isActive && (o.isStale || o.stockStatus === 'TO_CONFIRM'));
+                    const isChecked = selectedProductIds.includes(prod.id);
+
+                    return (
+                      <tr
+                        key={prod.id}
+                        onClick={() => setSelectedProdId(prod.id)}
+                        className={`hover:bg-slate-50 cursor-pointer transition-colors ${isChecked ? 'bg-teal-50/40' : ''}`}
+                      >
+                        <td className="px-4 py-3 text-center" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleProductSelection(prod.id)}
+                            aria-label={`Sélectionner ${prod.name}`}
+                          />
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="flex items-center gap-3">
+                            <ProductThumb src={prod.imageUrl} alt={prod.name} size="sm" />
+                            <div className="min-w-0">
+                              <p className="font-medium text-slate-900 truncate max-w-xs">{prod.name}</p>
+                              <p className="text-xs text-slate-500 font-mono">
+                                {prod.sku} · {prod.brand}
+                                {hasStale ? ' · stock à confirmer' : ''}
+                              </p>
+                            </div>
                           </div>
-                        </div>
-                      </td>
+                        </td>
                       <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">{cat?.name || '—'}</td>
                       <td className="px-4 py-3 text-right font-mono font-tabular font-semibold text-slate-900 whitespace-nowrap">
                         {formatXOF(prod.publicPriceXof)}
@@ -456,11 +626,72 @@ export function CatalogView({
             </table>
           </div>
         </div>
+        </div>
       )}
 
       {/* VUE STOCKS & VÉRIFICATIONS */}
       {subTab === 'STOCKS' && (
-        <div className="space-y-6">
+        <div className="space-y-4">
+          {selectedOfferIds.length > 0 && (
+            <div className="px-4 py-3 rounded-lg bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3 text-xs">
+              <span className="font-semibold">
+                {selectedOfferIds.length} offre(s) sélectionnée(s)
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => runBulkOffers({ action: 'CONFIRM_DECLARED' }, 'Confirmation stock')}
+                  className="px-2.5 py-1.5 rounded bg-teal-600 hover:bg-teal-500 font-medium disabled:opacity-50"
+                >
+                  Confirmer stock déclaré
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => runBulkOffers({ action: 'SET_OUT_OF_STOCK' }, 'Passage en rupture')}
+                  className="px-2.5 py-1.5 rounded bg-rose-700 hover:bg-rose-600 font-medium disabled:opacity-50"
+                >
+                  Marquer rupture
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => runBulkOffers({ action: 'PAUSE' }, 'Mise en pause')}
+                  className="px-2.5 py-1.5 rounded bg-slate-700 hover:bg-slate-600 font-medium disabled:opacity-50"
+                >
+                  Mettre en pause
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => runBulkOffers({ action: 'ACTIVATE' }, 'Réactivation')}
+                  className="px-2.5 py-1.5 rounded bg-slate-700 hover:bg-slate-600 font-medium disabled:opacity-50"
+                >
+                  Réactiver
+                </button>
+                {([1, 2, 3] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={() => runBulkOffers({ action: 'SET_PRIORITY', priority: p }, `Priorité P${p}`)}
+                    className="px-2 py-1.5 rounded border border-slate-600 hover:bg-slate-700 font-mono text-[11px]"
+                  >
+                    P{p}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setSelectedOfferIds([])}
+                  className="text-slate-300 hover:text-white underline text-[11px]"
+                >
+                  Effacer
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200">
               <p className="text-sm font-semibold text-slate-900">Stocks détenus chez les fournisseurs partenaires</p>
@@ -472,7 +703,15 @@ export function CatalogView({
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 font-medium">
-                    <th className="text-left px-5 py-2.5">Produit / Fournisseur</th>
+                    <th className="w-10 px-4 py-2.5 text-center">
+                      <input
+                        type="checkbox"
+                        checked={data.offers.length > 0 && data.offers.every((o) => selectedOfferIds.includes(o.id))}
+                        onChange={toggleAllOffers}
+                        aria-label="Tout sélectionner"
+                      />
+                    </th>
+                    <th className="text-left px-3 py-2.5">Produit / Fournisseur</th>
                     <th className="text-left px-4 py-2.5">Statut</th>
                     <th className="text-right px-3 py-2.5">Déclaré</th>
                     <th className="text-right px-3 py-2.5">Vérifié</th>
@@ -486,9 +725,18 @@ export function CatalogView({
                   {data.offers.map((offer) => {
                     const prod = data.products.find((p) => p.id === offer.productId);
                     const sup = data.suppliers.find((s) => s.id === offer.supplierId);
+                    const isChecked = selectedOfferIds.includes(offer.id);
                     return (
-                      <tr key={offer.id} className="hover:bg-slate-50">
-                        <td className="px-5 py-3">
+                      <tr key={offer.id} className={`hover:bg-slate-50 ${isChecked ? 'bg-teal-50/40' : ''}`}>
+                        <td className="px-4 py-3 text-center">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleOfferSelection(offer.id)}
+                            aria-label={`Sélectionner offre ${offer.id}`}
+                          />
+                        </td>
+                        <td className="px-3 py-3">
                           <p className="font-medium text-slate-900">{prod?.name || offer.productId}</p>
                           <p className="text-xs text-slate-500">
                             {sup?.businessName || offer.supplierId} · P{offer.priority} · PA {formatXOF(offer.purchasePriceXof)}
@@ -660,6 +908,11 @@ export function CatalogView({
         </div>
       )}
 
+      {/* VUE MARQUES DÉDIÉE */}
+      {subTab === 'BRANDS' && (
+        <BrandsPanel data={data} onRefresh={onRefresh} notify={notify} />
+      )}
+
       {/* TIROIR DÉTAIL PRODUIT + OFFRES MULTI-FOURNISSEURS */}
       <Drawer
         open={!!selectedProduct}
@@ -739,6 +992,13 @@ export function CatalogView({
                 )}
               </div>
             )}
+
+            {/* Médias autorisés WebP/AVIF & Variantes normalisées */}
+            <ProductMediaAndVariants
+              product={selectedProduct}
+              onRefresh={onRefresh}
+              notify={notify}
+            />
 
             {/* Offres fournisseurs privées rattachées */}
             <div className="space-y-3">
@@ -1190,6 +1450,14 @@ export function CatalogView({
           </form>
         )}
       </Modal>
+
+      <ImportExportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        data={data}
+        onImported={onRefresh}
+        notify={notify}
+      />
 
       <WhatsAppModal
         open={!!waContext}

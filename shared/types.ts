@@ -7,7 +7,9 @@ export type RoleCode =
   | 'ORDER_OPERATOR'
   | 'FINANCE_MANAGER'
   | 'LOGISTICS_MANAGER'
-  | 'CUSTOMER_SUPPORT';
+  | 'CUSTOMER_SUPPORT'
+  | 'SUPPLIER'
+  | 'COURIER';
 
 export type SupplierOperatingMode = 'MANUAL' | 'WHATSAPP_ASSISTED' | 'DIGITAL_PORTAL';
 
@@ -71,6 +73,17 @@ export interface Category {
   createdAt: string;
 }
 
+export interface Brand {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  country: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface SupplierNote {
   id: string;
   author: string;
@@ -121,6 +134,9 @@ export interface ProductVariant {
   color?: string;
   size?: string;
   skuSuffix: string;
+  barcode?: string;
+  priceDeltaXof?: number;
+  isActive?: boolean;
 }
 
 export interface Product {
@@ -130,6 +146,7 @@ export interface Product {
   slug: string;
   description: string;
   categoryId: string;
+  brandId?: string | null;
   brand: string;
   barcode: string;
   condition: 'NEW' | 'REFURBISHED';
@@ -258,6 +275,11 @@ export interface SupplierSubOrder {
   pickupFeeAllocatedXof: number;
   deliveryConfirmationCode: string;
   deliveredAt: string | null;
+  deliveryAttempts?: number;
+  deliveryFailureHistory?: DeliveryFailureEntry[];
+  proofOfDelivery?: ProofOfDelivery | null;
+  returnInfo?: ReturnInfo | null;
+  disputeInfo?: DisputeInfo | null;
   // Règlement fournisseur (verrou anti-double règlement)
   settlementId: string | null;
   whatsappLastSentAt: string | null;
@@ -265,6 +287,86 @@ export interface SupplierSubOrder {
   createdAt: string;
   updatedAt: string;
 }
+
+export type DeliveryFailureReason =
+  | 'NO_ANSWER'
+  | 'CUSTOMER_UNAVAILABLE'
+  | 'WRONG_ADDRESS'
+  | 'REFUSED_CASH'
+  | 'REFUSED_PRODUCT'
+  | 'RESCHEDULED'
+  | 'OTHER';
+
+export interface DeliveryFailureEntry {
+  id: string;
+  reason: DeliveryFailureReason;
+  note: string;
+  rescheduledFor: string | null;
+  feeXof: number;
+  actor: string;
+  createdAt: string;
+}
+
+export interface ProofOfDelivery {
+  recipientName: string;
+  confirmationCode: string;
+  photoUrl: string | null;
+  note: string;
+  capturedBy: string;
+  capturedAt: string;
+}
+
+export type DisputeCategory =
+  | 'DELIVERY_FAILURE'
+  | 'DAMAGED_PRODUCT'
+  | 'WRONG_ITEM'
+  | 'MISSING_ITEM'
+  | 'COD_ISSUE'
+  | 'OTHER';
+
+export const DISPUTE_CATEGORY_LABELS: Record<DisputeCategory, string> = {
+  DELIVERY_FAILURE: 'Échec / souci de livraison',
+  DAMAGED_PRODUCT: 'Article endommagé / défectueux',
+  WRONG_ITEM: 'Mauvaise référence / variante',
+  MISSING_ITEM: 'Article manquant',
+  COD_ISSUE: 'Écart ou litige paiement COD',
+  OTHER: 'Autre litige',
+};
+
+export interface ReturnInfo {
+  reason: string;
+  condition: 'SEALED' | 'OPENED' | 'DAMAGED' | 'WRONG_ITEM';
+  requestedAt: string;
+  receivedAt: string | null;
+  refundedAt: string | null;
+  restockOffer: boolean;
+  returnFeeXof?: number;
+  photoUrl?: string | null;
+  rejectedReason?: string | null;
+  rejectedAt?: string | null;
+  requestedBy?: 'CUSTOMER' | 'STAFF' | 'COURIER';
+}
+
+export interface DisputeInfo {
+  reason: string;
+  category?: DisputeCategory;
+  openedBy?: 'CUSTOMER' | 'STAFF' | 'COURIER';
+  openedAt: string;
+  resolution: string | null;
+  resolutionStatus?: OrderStatus | null;
+  resolvedAt: string | null;
+  evidencePhotoUrl?: string | null;
+}
+
+export const DELIVERY_FAILURE_REASON_LABELS: Record<DeliveryFailureReason, string> = {
+  NO_ANSWER: 'Client injoignable (sans réponse)',
+  CUSTOMER_UNAVAILABLE: 'Client absent / indisponible',
+  WRONG_ADDRESS: 'Adresse / repère introuvable',
+  REFUSED_CASH: 'Refus de paiement à la livraison',
+  REFUSED_PRODUCT: 'Article refusé après inspection',
+  RESCHEDULED: 'Livraison reportée par le client',
+  OTHER: 'Autre motif',
+};
 
 export interface PaymentRecord {
   id: string;
@@ -281,9 +383,44 @@ export interface PaymentRecord {
   status: 'PENDING' | 'PARTIAL' | 'COLLECTED' | 'REMITTED' | 'REFUNDED';
   collectedAt: string | null;
   remittedAt: string | null;
+  reconciledAt?: string | null;
+  reconciliationRef?: string | null;
   verifiedBy: string | null;
   note: string;
   createdAt: string;
+}
+
+export interface RefundRecord {
+  id: string;
+  reference: string;
+  orderId: string;
+  orderReference: string;
+  subOrderId: string | null;
+  amountXof: number;
+  method: PaymentMethod;
+  paymentReference: string;
+  reason: string;
+  status: 'PENDING' | 'COMPLETED';
+  processedBy: string;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export type ReconciliationProvider = PaymentMethod | 'BANK';
+
+export interface ReconciliationRecord {
+  id: string;
+  provider: ReconciliationProvider;
+  statementRef: string;
+  statementDate: string;
+  amountXof: number;
+  matchedPaymentId: string | null;
+  orderReference: string | null;
+  varianceXof: number;
+  status: 'MATCHED' | 'DISCREPANCY' | 'UNMATCHED';
+  reconciledBy: string;
+  reconciledAt: string;
+  note: string;
 }
 
 export interface Order {
@@ -371,12 +508,26 @@ export interface AuditLog {
   actor: string;
   role: RoleCode;
   action: string;
-  entityType: 'SUPPLIER' | 'PRODUCT' | 'OFFER' | 'INVENTORY' | 'ORDER' | 'SUB_ORDER' | 'PAYMENT' | 'SETTLEMENT' | 'EXPENSE' | 'SETTINGS' | 'CATEGORY';
+  entityType: 'SUPPLIER' | 'PRODUCT' | 'OFFER' | 'INVENTORY' | 'ORDER' | 'SUB_ORDER' | 'PAYMENT' | 'SETTLEMENT' | 'EXPENSE' | 'REFUND' | 'RECONCILIATION' | 'SETTINGS' | 'CATEGORY' | 'BRAND' | 'USER';
   entityId: string;
   summary: string;
   beforeValue: string | null;
   afterValue: string | null;
   createdAt: string;
+}
+
+export interface StaffUserAccount {
+  id: string;
+  email: string;
+  displayName: string;
+  role: RoleCode;
+  supplierId?: string | null;
+  courierId?: string | null;
+  isActive: boolean;
+  isPrimaryAdmin?: boolean;
+  authSource: 'local_admin' | 'supabase';
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface AppSettings {
@@ -397,6 +548,7 @@ export interface AppSettings {
 
 export interface DatabaseState {
   categories: Category[];
+  brands: Brand[];
   suppliers: Supplier[];
   products: Product[];
   offers: SupplierOffer[];
@@ -408,6 +560,8 @@ export interface DatabaseState {
   payments: PaymentRecord[];
   settlements: SupplierSettlement[];
   expenses: ExpenseRecord[];
+  refunds?: RefundRecord[];
+  reconciliations?: ReconciliationRecord[];
   ledger: FinancialLedgerEntry[];
   communications: CommunicationLog[];
   auditLogs: AuditLog[];
@@ -520,6 +674,8 @@ export const ROLE_LABELS: Record<RoleCode, string> = {
   FINANCE_MANAGER: 'Resp. Finance',
   LOGISTICS_MANAGER: 'Resp. Logistique',
   CUSTOMER_SUPPORT: 'Service Client',
+  SUPPLIER: 'Portail Fournisseur',
+  COURIER: 'Portail Livreur',
 };
 
 export const ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
@@ -529,7 +685,9 @@ export const ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
   ORDER_OPERATOR: ['suppliers:read', 'catalog:read', 'inventory', 'orders', 'logistics:read'],
   FINANCE_MANAGER: ['suppliers:read', 'orders:read', 'finance', 'audit'],
   LOGISTICS_MANAGER: ['suppliers:read', 'orders:read', 'logistics'],
-  CUSTOMER_SUPPORT: ['catalog:read', 'orders:read', 'logistics:read'],
+  CUSTOMER_SUPPORT: ['catalog:read', 'orders:read', 'logistics:read', 'aftersales'],
+  SUPPLIER: ['supplier_portal'],
+  COURIER: ['courier_portal'],
 };
 
 export function hasPermission(role: RoleCode, needed: string): boolean {
@@ -618,7 +776,7 @@ export const ALLOWED_SUBORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = 
   IN_TRANSIT: ['DELIVERED', 'RETURN_REQUESTED', 'DISPUTED'],
   DELIVERED: ['PAYMENT_PENDING', 'PAYMENT_CONFIRMED', 'COMPLETED', 'RETURN_REQUESTED', 'DISPUTED'],
   PAYMENT_PENDING: ['PAYMENT_CONFIRMED', 'DISPUTED'],
-  PAYMENT_CONFIRMED: ['COMPLETED', 'REFUNDED'],
+  PAYMENT_CONFIRMED: ['COMPLETED', 'RETURN_REQUESTED', 'DISPUTED', 'REFUNDED'],
   COMPLETED: ['RETURN_REQUESTED', 'DISPUTED'],
   CANCELLED: [],
   RETURN_REQUESTED: ['RETURNED', 'COMPLETED', 'DISPUTED'],

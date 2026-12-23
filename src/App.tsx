@@ -20,12 +20,21 @@ import { OrdersView } from './views/OrdersView.tsx';
 import { LogisticsView } from './views/LogisticsView.tsx';
 import { FinanceView } from './views/FinanceView.tsx';
 import { SettingsView } from './views/SettingsView.tsx';
+import { SupplierPortalView } from './views/SupplierPortalView.tsx';
+import { CourierPortalView } from './views/CourierPortalView.tsx';
 
 type AppSurface = 'storefront' | 'admin';
 
 function readInitialSurface(): AppSurface {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
-  return path === '/webmaster' || path.startsWith('/webmaster/') ? 'admin' : 'storefront';
+  return path === '/webmaster' ||
+    path.startsWith('/webmaster/') ||
+    path === '/fournisseur' ||
+    path.startsWith('/fournisseur/') ||
+    path === '/livreur' ||
+    path.startsWith('/livreur/')
+    ? 'admin'
+    : 'storefront';
 }
 
 export default function App() {
@@ -122,8 +131,10 @@ export default function App() {
     };
   }, [surface, authStatus]);
 
+  const isPortalRole = user?.effectiveRole === 'SUPPLIER' || user?.effectiveRole === 'COURIER';
+
   const loadData = useCallback(async () => {
-    if (!user || surface !== 'admin') return;
+    if (!user || surface !== 'admin' || isPortalRole) return;
     setLoading(true);
     try {
       setError(null);
@@ -135,13 +146,13 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [user, surface]);
+  }, [user, surface, isPortalRole]);
 
   useEffect(() => {
-    if (surface === 'admin' && user) {
+    if (surface === 'admin' && user && !isPortalRole) {
       loadData();
     }
-  }, [surface, user, loadData]);
+  }, [surface, user, isPortalRole, loadData]);
 
   const handleNavigate = (tab: NavKey, filterHint?: string) => {
     if (tab === 'orders') setOrderFilterHint(filterHint || 'ALL');
@@ -190,6 +201,30 @@ export default function App() {
           <p className="text-xs text-slate-600">{error || 'Veuillez recharger la page.'}</p>
         </div>
       </div>
+    );
+  }
+
+  if (user.effectiveRole === 'SUPPLIER') {
+    return (
+      <MotionConfig reducedMotion="user">
+        <SupplierPortalView user={user} onLogout={handleLogout} notify={notify} />
+        <ToastStack
+          toasts={toasts}
+          onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+        />
+      </MotionConfig>
+    );
+  }
+
+  if (user.effectiveRole === 'COURIER') {
+    return (
+      <MotionConfig reducedMotion="user">
+        <CourierPortalView user={user} onLogout={handleLogout} notify={notify} />
+        <ToastStack
+          toasts={toasts}
+          onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+        />
+      </MotionConfig>
     );
   }
 

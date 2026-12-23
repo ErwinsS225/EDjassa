@@ -12,6 +12,8 @@ import { logisticsRouter } from './server/routes/logistics.ts';
 import { financeRouter } from './server/routes/finance.ts';
 import { settingsRouter } from './server/routes/settings.ts';
 import { storefrontRouter } from './server/routes/storefront.ts';
+import { usersRouter } from './server/routes/users.ts';
+import { portalsRouter } from './server/routes/portals.ts';
 
 const app = express();
 app.disable('x-powered-by');
@@ -34,15 +36,32 @@ app.use('/api/v1', ordersRouter);
 app.use('/api/v1', logisticsRouter);
 app.use('/api/v1', financeRouter);
 app.use('/api/v1/settings', settingsRouter);
+app.use('/api/v1/users', usersRouter);
+app.use('/api/v1/portals', portalsRouter);
+
+// Médias produits compressés (fallback local lorsque le bucket Supabase Storage n'est pas encore actif)
+app.use('/uploads', express.static(path.resolve(process.cwd(), 'public/uploads'), {
+  maxAge: '7d',
+  fallthrough: true,
+}));
 
 // Gestion centralisée des erreurs API
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Endpoint API introuvable.' });
 });
 
+function parseCliArg(flag: string): string | undefined {
+  const idx = process.argv.indexOf(flag);
+  if (idx !== -1 && process.argv[idx + 1]) return process.argv[idx + 1];
+  const prefix = `${flag}=`;
+  const match = process.argv.find((arg) => arg.startsWith(prefix));
+  return match ? match.slice(prefix.length) : undefined;
+}
+
 async function startServer() {
-  const port = Number(process.env.PORT || 3000);
   const isProd = process.env.NODE_ENV === 'production';
+  const port = Number(parseCliArg('--port') || (isProd ? process.env.PORT : undefined) || 3000);
+  const host = parseCliArg('--host') || '0.0.0.0';
 
   if (!isProd) {
     const vite = await createViteServer({
@@ -58,12 +77,21 @@ async function startServer() {
     });
   }
 
-  await refreshSupabaseBridge(false).catch((err) => {
-    console.warn('Supabase bridge check skipped on startup:', (err as Error).message);
-  });
-
-  app.listen(port, '0.0.0.0', () => {
-    console.log(`BabiSource server listening on http://localhost:${port} (supabaseActive=${isSupabaseActive()})`);
+  app.listen(port, host, () => {
+    console.log(`BabiSource server listening on http://${host}:${port} (supabaseActive=${isSupabaseActive()})`);
+    refreshSupabaseBridge(false)
+      .then((info) => {
+        if (info.status === 'not_configured') {
+          console.log('Supabase non configuré — fonctionnement sur le stockage local.');
+        } else if (info.status === 'connected') {
+          console.log(`Supabase bridge connecté (active=${isSupabaseActive()}).`);
+        } else {
+          console.log(`Supabase bridge: ${info.message}`);
+        }
+      })
+      .catch((err) => {
+        console.warn('Supabase bridge check skipped on startup:', (err as Error).message);
+      });
   });
 }
 

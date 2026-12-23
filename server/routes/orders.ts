@@ -2,12 +2,15 @@ import express from 'express';
 import { z } from 'zod';
 import type { OrderStatus, PaymentMethod } from '../../shared/types.ts';
 import { ALLOWED_SUBORDER_TRANSITIONS } from '../../shared/types.ts';
-import { generateId, loadState, withTransaction } from '../store.ts';
+import { generateId, isSupabaseActive, loadState, refreshSupabaseBridge, withTransaction } from '../store.ts';
+import { callAtomicSuborderRpc } from '../supabase.ts';
 import { buildWhatsAppTemplate, rankSupplierCandidates, recomputeOrderOverallStatus } from '../engine.ts';
 import { pushAudit } from '../lib/audit.ts';
-import { requireAuth, requirePermission } from '../middleware/auth.ts';
+import { requireBackOfficeAuth, requirePermission } from '../middleware/auth.ts';
+import { ordersExtrasRouter } from './ordersExtras.ts';
 
 export const ordersRouter = express.Router();
+ordersRouter.use(ordersExtrasRouter);
 
 ordersRouter.post('/orders', requirePermission('orders'), async (req, res) => {
   const schema = z.object({
@@ -209,7 +212,7 @@ ordersRouter.post('/orders', requirePermission('orders'), async (req, res) => {
   }
 });
 
-ordersRouter.get('/suborders/:id/candidates', requireAuth, (req, res) => {
+ordersRouter.get('/suborders/:id/candidates', requireBackOfficeAuth, (req, res) => {
   const state = loadState();
   const sub = state.subOrders.find((s) => s.id === req.params.id);
   if (!sub) {
@@ -233,6 +236,36 @@ ordersRouter.post('/suborders/:id/assign', requirePermission('orders'), async (r
     return;
   }
   try {
+    if (isSupabaseActive()) {
+      const statePreview = loadState();
+      const subPreview = statePreview.subOrders.find((s) => s.id === req.params.id);
+      const orderPreview = subPreview ? statePreview.orders.find((o) => o.id === subPreview.orderId) : null;
+      const candidateScore = subPreview
+        ? rankSupplierCandidates(subPreview, orderPreview?.commune || 'Plateau', statePreview).find(
+            (c) => c.offerId === parsed.data.offerId
+          )?.score ?? null
+        : null;
+
+      const rpc = await callAtomicSuborderRpc('assign_suborder_atomic', {
+        p_sub_order_id: req.params.id,
+        p_offer_id: parsed.data.offerId,
+        p_mode: parsed.data.mode,
+        p_score: candidateScore,
+        p_reason: parsed.data.reason || '',
+        p_actor: req.auth!.displayName,
+        p_role: req.auth!.effectiveRole,
+      });
+      if (rpc.invoked) {
+        if (rpc.error) {
+          throw Object.assign(new Error(rpc.error), { status: 400 });
+        }
+        await refreshSupabaseBridge(false);
+        const refreshedSub = loadState().subOrders.find((s) => s.id === req.params.id);
+        res.json(refreshedSub || rpc.data);
+        return;
+      }
+    }
+
     const result = await withTransaction((state) => {
       const sub = state.subOrders.find((s) => s.id === req.params.id);
       if (!sub) throw Object.assign(new Error('Sous-commande introuvable.'), { status: 404 });
@@ -314,6 +347,55 @@ ordersRouter.post('/suborders/:id/transition', requirePermission('orders'), asyn
     return;
   }
   try {
+    const targetStatus = parsed.data.toStatus as OrderStatus;
+    if (
+      isSupabaseActive() &&
+      ['SUPPLIER_CONFIRMED', 'SUPPLIER_REJECTED', 'CANCELLED', 'DELIVERED'].includes(targetStatus)
+    ) {
+      let rpc: Awaited<ReturnType<typeof callAtomicSuborderRpc>> | null = null;
+      if (targetStatus === 'SUPPLIER_CONFIRMED') {
+        rpc = await callAtomicSuborderRpc('confirm_suborder_atomic', {
+          p_sub_order_id: req.params.id,
+          p_actor: req.auth!.displayName,
+          p_role: req.auth!.effectiveRole,
+          p_note: parsed.data.note || '',
+        });
+      } else if (targetStatus === 'SUPPLIER_REJECTED') {
+        rpc = await callAtomicSuborderRpc('reject_suborder_atomic', {
+          p_sub_order_id: req.params.id,
+          p_reason: parsed.data.rejectionReason || parsed.data.note || '',
+          p_actor: req.auth!.displayName,
+          p_role: req.auth!.effectiveRole,
+        });
+      } else if (targetStatus === 'CANCELLED') {
+        rpc = await callAtomicSuborderRpc('cancel_suborder_atomic', {
+          p_sub_order_id: req.params.id,
+          p_actor: req.auth!.displayName,
+          p_role: req.auth!.effectiveRole,
+          p_note: parsed.data.note || '',
+        });
+      } else if (targetStatus === 'DELIVERED') {
+        rpc = await callAtomicSuborderRpc('deliver_suborder_atomic', {
+          p_sub_order_id: req.params.id,
+          p_confirmation_code: parsed.data.deliveryConfirmationCode || '',
+          p_actor: req.auth!.displayName,
+          p_role: req.auth!.effectiveRole,
+          p_note: parsed.data.note || '',
+        });
+      }
+
+      if (rpc?.invoked) {
+        if (rpc.error) {
+          const statusCode = rpc.error.toLowerCase().includes('stock insuffisant') ? 409 : 400;
+          throw Object.assign(new Error(rpc.error), { status: statusCode });
+        }
+        await refreshSupabaseBridge(false);
+        const refreshedSub = loadState().subOrders.find((s) => s.id === req.params.id);
+        res.json(refreshedSub || rpc.data);
+        return;
+      }
+    }
+
     const updated = await withTransaction((state) => {
       const sub = state.subOrders.find((s) => s.id === req.params.id);
       if (!sub) throw Object.assign(new Error('Sous-commande introuvable.'), { status: 404 });
@@ -473,7 +555,7 @@ ordersRouter.post('/suborders/:id/transition', requirePermission('orders'), asyn
   }
 });
 
-ordersRouter.post('/communications/preview', requireAuth, (req, res) => {
+ordersRouter.post('/communications/preview', requireBackOfficeAuth, (req, res) => {
   const state = loadState();
   const { supplierId, subOrderId, templateType } = req.body;
   const supplier = state.suppliers.find((s) => s.id === supplierId);

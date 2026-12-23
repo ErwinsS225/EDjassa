@@ -14,6 +14,8 @@ import { api, type BootstrapPayload } from '../lib/api.ts';
 
 type NavKey = 'dashboard' | 'suppliers' | 'catalog' | 'orders' | 'logistics' | 'finance' | 'settings';
 
+type PeriodKey = 'today' | 'yesterday' | '7d' | '30d' | 'this_month' | 'last_month' | 'year' | 'all' | 'custom';
+
 export function DashboardView({
   data,
   onNavigate,
@@ -25,7 +27,12 @@ export function DashboardView({
   onRefresh: () => void;
   notify: (type: 'success' | 'error', text: string) => void;
 }) {
-  const [period, setPeriod] = useState<'today' | '7d' | '30d' | 'all'>('30d');
+  const [period, setPeriod] = useState<PeriodKey>('30d');
+  const [customStart, setCustomStart] = useState<string>(() => {
+    const d = new Date(Date.now() - 14 * 24 * 3600 * 1000);
+    return d.toISOString().slice(0, 10);
+  });
+  const [customEnd, setCustomEnd] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [metrics, setMetrics] = useState<DashboardMetrics>(data.metrics);
   const [loadingPeriod, setLoadingPeriod] = useState(false);
 
@@ -33,11 +40,12 @@ export function DashboardView({
     setMetrics(data.metrics);
   }, [data.metrics]);
 
-  const changePeriod = async (next: 'today' | '7d' | '30d' | 'all') => {
+  const changePeriod = async (next: PeriodKey, start?: string, end?: string) => {
     setPeriod(next);
+    if (next === 'custom' && (!start || !end)) return;
     setLoadingPeriod(true);
     try {
-      const m = await api.dashboard(next);
+      const m = await api.dashboard(next, start, end);
       setMetrics(m);
     } catch (err) {
       notify('error', (err as Error).message);
@@ -84,19 +92,30 @@ export function DashboardView({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="flex items-center gap-0.5 p-1 bg-slate-200/70 rounded-lg">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-0.5 p-1 bg-slate-200/70 rounded-lg">
             {[
               { id: 'today', label: "Aujourd'hui" },
-              { id: '7d', label: '7 jours' },
-              { id: '30d', label: '30 jours' },
+              { id: 'yesterday', label: 'Hier' },
+              { id: '7d', label: '7j' },
+              { id: '30d', label: '30j' },
+              { id: 'this_month', label: 'Ce mois' },
+              { id: 'last_month', label: 'Mois préc.' },
+              { id: 'year', label: 'Année' },
               { id: 'all', label: 'Tout' },
+              { id: 'custom', label: 'Perso' },
             ].map((p) => (
               <button
                 key={p.id}
                 type="button"
-                onClick={() => changePeriod(p.id as typeof period)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                onClick={() =>
+                  changePeriod(
+                    p.id as PeriodKey,
+                    p.id === 'custom' ? customStart : undefined,
+                    p.id === 'custom' ? customEnd : undefined
+                  )
+                }
+                className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                   period === p.id ? 'bg-white text-slate-900' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -104,6 +123,30 @@ export function DashboardView({
               </button>
             ))}
           </div>
+          {period === 'custom' && (
+            <div className="flex items-center gap-1.5">
+              <input
+                type="date"
+                value={customStart}
+                onChange={(e) => setCustomStart(e.target.value)}
+                className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-mono"
+              />
+              <span className="text-xs text-slate-400">→</span>
+              <input
+                type="date"
+                value={customEnd}
+                onChange={(e) => setCustomEnd(e.target.value)}
+                className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-mono"
+              />
+              <button
+                type="button"
+                onClick={() => changePeriod('custom', customStart, customEnd)}
+                className="px-2.5 py-1.5 rounded-md bg-teal-700 text-white text-xs font-medium hover:bg-teal-800"
+              >
+                Filtrer
+              </button>
+            </div>
+          )}
           <button
             type="button"
             onClick={onRefresh}
@@ -114,6 +157,30 @@ export function DashboardView({
             <RefreshCw className={`w-4 h-4 ${loadingPeriod ? 'animate-spin' : ''}`} />
           </button>
         </div>
+      </div>
+
+      {/* Répartition du volume de commandes par statut */}
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+        {[
+          { key: 'PENDING', label: 'En attente' },
+          { key: 'SUPPLIER_CONFIRMED', label: 'Confirmées' },
+          { key: 'PREPARING', label: 'Préparation' },
+          { key: 'IN_TRANSIT', label: 'En livraison' },
+          { key: 'COMPLETED', label: 'Clôturées' },
+          { key: 'CANCELLED', label: 'Annulées' },
+        ].map((st) => (
+          <button
+            key={st.key}
+            type="button"
+            onClick={() => onNavigate('orders', st.key)}
+            className="bg-white border border-slate-200 rounded-lg px-3 py-2 text-left hover:bg-slate-50 transition-colors"
+          >
+            <p className="text-[11px] text-slate-500 truncate">{st.label}</p>
+            <p className="text-base font-semibold font-mono font-tabular text-slate-900 mt-0.5">
+              {metrics.ordersByStatus[st.key] || 0}
+            </p>
+          </button>
+        ))}
       </div>
 
       {/* Bandeau d'actions prioritaires */}

@@ -142,9 +142,11 @@ export interface StorefrontTrackingResult {
   paymentStatus: string;
   subtotalXof: number;
   deliveryFeeChargedXof: number;
+  refundedXof?: number;
   totalCustomerXof: number;
   overallStatus: string;
   overallStatusLabel: string;
+  returnPolicyDays?: number;
   createdAt: string;
   parcels: Array<{
     parcelNumber: number;
@@ -156,6 +158,24 @@ export interface StorefrontTrackingResult {
     statusLabel: string;
     deliveredAt: string | null;
     updatedAt: string;
+    canRequestReturn?: boolean;
+    canOpenDispute?: boolean;
+    returnInfo?: {
+      reason: string;
+      condition: 'SEALED' | 'OPENED' | 'DAMAGED' | 'WRONG_ITEM';
+      requestedAt: string;
+      receivedAt: string | null;
+      refundedAt: string | null;
+      rejectedReason?: string | null;
+    } | null;
+    disputeInfo?: {
+      category: string;
+      categoryLabel: string;
+      reason: string;
+      openedAt: string;
+      resolution: string | null;
+      resolvedAt: string | null;
+    } | null;
   }>;
 }
 
@@ -402,6 +422,7 @@ export const storefrontApi = {
     idempotencyKey?: string;
     customerName: string;
     customerPhone: string;
+    guestEmail?: string;
     commune: string;
     addressLandmark: string;
     deliverySlot: DeliverySlot;
@@ -420,6 +441,22 @@ export const storefrontApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  submitAfterSalesRequest: (payload: {
+    reference: string;
+    phone: string;
+    parcelNumber: number;
+    action: 'REQUEST_RETURN' | 'OPEN_DISPUTE';
+    condition?: 'SEALED' | 'OPENED' | 'DAMAGED' | 'WRONG_ITEM';
+    disputeCategory?: 'DELIVERY_FAILURE' | 'DAMAGED_PRODUCT' | 'WRONG_ITEM' | 'MISSING_ITEM' | 'COD_ISSUE' | 'OTHER';
+    reason: string;
+  }) =>
+    publicRequest<{ reference: string; parcelNumber: number; status: string; statusLabel: string }>(
+      '/api/v1/storefront/orders/after-sales',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
   subscribeNewsletter: (payload: { email: string; interest?: string }) =>
     publicRequest<{ subscribed: boolean; alreadySubscribed: boolean; message: string }>(
       '/api/v1/storefront/newsletter',

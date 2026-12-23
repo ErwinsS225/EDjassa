@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   LayoutDashboard,
   Store,
@@ -13,9 +13,12 @@ import {
   PanelLeftOpen,
   LogOut,
   ExternalLink,
+  Search,
 } from 'lucide-react';
 import { ROLE_LABELS } from '../../shared/types.ts';
 import type { AuthUser, BootstrapPayload } from '../lib/api.ts';
+import { CommandPalette } from './CommandPalette.tsx';
+import { AlertsPopover } from './AlertsPopover.tsx';
 
 export type NavKey = 'dashboard' | 'suppliers' | 'catalog' | 'orders' | 'logistics' | 'finance' | 'settings';
 
@@ -48,7 +51,19 @@ export function AppShell({
 }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const activeNavLabel = NAV_ITEMS.find((i) => i.key === activeNav)?.label || '';
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const handleNav = (key: NavKey, hint?: string) => {
     onNavigate(key, hint);
@@ -203,14 +218,28 @@ export function AppShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-4 shrink-0">
-            <span className="hidden sm:inline text-xs text-slate-500 whitespace-nowrap">
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-slate-500 transition-colors"
+              aria-label="Recherche globale (Cmd+K)"
+              title="Recherche globale (Cmd/Ctrl + K)"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span className="hidden lg:inline">Rechercher...</span>
+              <kbd className="hidden md:inline-block px-1 py-0.5 text-[10px] font-mono text-slate-500 bg-white border border-slate-200 rounded">
+                ⌘K
+              </kbd>
+            </button>
+            <AlertsPopover data={data} onNavigate={handleNav} />
+            <span className="hidden xl:inline text-xs text-slate-500 whitespace-nowrap">
               {user.email} · <strong className="text-slate-800">{ROLE_LABELS[user.effectiveRole]}</strong>
             </span>
             <button
               type="button"
               onClick={() => handleNav('orders', 'PENDING')}
-              className="px-3.5 py-1.5 rounded-md bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex px-3.5 py-1.5 rounded-md bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 whitespace-nowrap shrink-0"
             >
               File de commandes
             </button>
@@ -219,6 +248,13 @@ export function AppShell({
 
         <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">{children}</main>
       </div>
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        data={data}
+        onNavigate={handleNav}
+      />
     </div>
   );
 }

@@ -1,11 +1,21 @@
 import type {
   AttributionCandidate,
+  Brand,
   DashboardMetrics,
   DatabaseState,
+  DeliveryFailureReason,
   DuplicateMatch,
+  PaymentMethod,
+  Product,
+  ProductVariant,
+  ReconciliationProvider,
+  ReconciliationRecord,
+  RefundRecord,
   RoleCode,
+  StaffUserAccount,
   Supplier,
   SupplierOffer,
+  SupplierSubOrder,
 } from '../../shared/types.ts';
 
 export interface AuthUser {
@@ -14,7 +24,154 @@ export interface AuthUser {
   displayName: string;
   role: RoleCode;
   effectiveRole: RoleCode;
+  supplierId?: string | null;
+  courierId?: string | null;
   authSource: 'supabase' | 'local_admin';
+}
+
+export interface SupplierPortalOverview {
+  supplier: {
+    id: string;
+    code: string;
+    businessName: string;
+    managerName: string;
+    commune: string;
+    address: string;
+    status: string;
+    operatingMode: string;
+  };
+  kpis: {
+    activeOffersCount: number;
+    pendingConfirmationCount: number;
+    toPrepareCount: number;
+    dueBalanceXof: number;
+    paidTotalXof: number;
+  };
+  offers: Array<{
+    id: string;
+    productId: string;
+    productName: string;
+    productSku: string;
+    productBrand: string;
+    productImageUrl: string | null;
+    supplierReference: string;
+    purchasePriceXof: number;
+    declaredQty: number;
+    verifiedQty: number;
+    reservedQty: number;
+    availableToSell: number;
+    stockStatus: 'AVAILABLE' | 'LOW_STOCK' | 'TO_CONFIRM' | 'OUT_OF_STOCK' | 'RESERVED' | 'PAUSED';
+    isStale: boolean;
+    preparationDelayHours: number;
+    isActive: boolean;
+    lastStockCheckAt: string;
+    updatedAt: string;
+  }>;
+  subOrders: Array<{
+    id: string;
+    reference: string;
+    productNameSnapshot: string;
+    variantLabel: string;
+    quantity: number;
+    unitPurchasePriceSnapshotXof: number | null;
+    supplierTotalCostXof: number;
+    stockReserved: boolean;
+    status: string;
+    rejectionReason: string | null;
+    customerDisplay: string;
+    customerPhoneMasked: string;
+    destinationCommune: string;
+    courierName: string | null;
+    courierPhone: string | null;
+    settlementId: string | null;
+    deliveredAt: string | null;
+    returnSummary?: {
+      condition: string;
+      reason: string;
+      restockOffer: boolean;
+      receivedAt: string | null;
+      rejectedAt: string | null;
+    } | null;
+    disputeSummary?: {
+      category: string;
+      reason: string;
+      resolution: string | null;
+      resolvedAt: string | null;
+    } | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  settlements: Array<{
+    id: string;
+    reference: string;
+    amountXof: number;
+    paymentMethod: PaymentMethod;
+    paymentReference: string;
+    status: 'PENDING_APPROVAL' | 'PAID';
+    subOrderCount: number;
+    createdAt: string;
+    paidAt: string | null;
+  }>;
+}
+
+export interface CourierPortalOverview {
+  courier: {
+    id: string;
+    name: string;
+    phone: string;
+    vehicle: string;
+    communes: string[];
+  };
+  kpis: {
+    toPickupCount: number;
+    inTransitCount: number;
+    deliveredTodayCount: number;
+    codToCollectCount: number;
+  };
+  deliveries: Array<{
+    id: string;
+    reference: string;
+    orderReference: string;
+    productNameSnapshot: string;
+    variantLabel: string;
+    quantity: number;
+    status: string;
+    pickup: {
+      businessName: string;
+      phone: string;
+      commune: string;
+      address: string;
+    } | null;
+    delivery: {
+      customerName: string;
+      customerPhone: string;
+      commune: string;
+      addressLandmark: string;
+      paymentMethod: PaymentMethod;
+      codAmountToCollectXof: number;
+    } | null;
+    deliveryAttempts: number;
+    returnPickupNeeded?: boolean;
+    lastFailure: {
+      id: string;
+      reason: DeliveryFailureReason;
+      note: string;
+      rescheduledFor: string | null;
+      createdAt: string;
+    } | null;
+    disputeSummary?: {
+      category: string;
+      reason: string;
+      resolvedAt: string | null;
+    } | null;
+    proofOfDelivery: {
+      recipientName: string;
+      photoUrl: string | null;
+      capturedAt: string;
+    } | null;
+    deliveredAt: string | null;
+    updatedAt: string;
+  }>;
 }
 
 export interface AuthStatus {
@@ -45,6 +202,10 @@ export interface EnrichedOffer extends SupplierOffer {
 }
 
 export interface BootstrapPayload extends Omit<DatabaseState, 'suppliers' | 'offers'> {
+  brands: Brand[];
+  refunds: RefundRecord[];
+  reconciliations: ReconciliationRecord[];
+  environment?: 'production' | 'demo';
   suppliers: EnrichedSupplier[];
   offers: EnrichedOffer[];
   metrics: DashboardMetrics;
@@ -112,7 +273,12 @@ export const api = {
   authLogout: () => request<{ ok: boolean }>('/api/v1/auth/logout', { method: 'POST' }),
 
   bootstrap: () => request<BootstrapPayload>('/api/v1/bootstrap'),
-  dashboard: (period: string) => request<DashboardMetrics>(`/api/v1/dashboard?period=${encodeURIComponent(period)}`),
+  dashboard: (period: string, start?: string, end?: string) => {
+    const qs = new URLSearchParams({ period });
+    if (start) qs.set('start', start);
+    if (end) qs.set('end', end);
+    return request<DashboardMetrics>(`/api/v1/dashboard?${qs.toString()}`);
+  },
   sweepStaleStock: () => request<{ expiredCount: number }>('/api/v1/inventory/sweep-stale', { method: 'POST' }),
   resetDemo: () => request<{ ok: boolean }>('/api/v1/demo/reset', { method: 'POST' }),
 
@@ -128,6 +294,11 @@ export const api = {
   updateCategory: (id: string, payload: Record<string, unknown>) =>
     request(`/api/v1/categories/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
 
+  createBrand: (payload: { name: string; description?: string; country?: string }) =>
+    request<Brand>('/api/v1/brands', { method: 'POST', body: JSON.stringify(payload) }),
+  updateBrand: (id: string, payload: { name?: string; description?: string; country?: string; isActive?: boolean }) =>
+    request<Brand>(`/api/v1/brands/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+
   checkDuplicates: (payload: Record<string, unknown>) =>
     request<{ matches: DuplicateMatch[] }>('/api/v1/catalog/check-duplicates', {
       method: 'POST',
@@ -137,6 +308,52 @@ export const api = {
     request('/api/v1/products', { method: 'POST', body: JSON.stringify(payload) }),
   updateProduct: (id: string, payload: Record<string, unknown>) =>
     request(`/api/v1/products/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  uploadProductImage: (id: string, payload: { dataUrl: string; imageAuthorized: boolean; imageSource: string }) =>
+    request<{
+      product: Product;
+      imageUrl: string;
+      storageProvider: 'supabase' | 'local';
+      mimeType: string;
+      sizeBytes: number;
+    }>(`/api/v1/products/${encodeURIComponent(id)}/image`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  addVariant: (productId: string, payload: Omit<ProductVariant, 'id'>) =>
+    request<ProductVariant>(`/api/v1/products/${encodeURIComponent(productId)}/variants`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateVariant: (productId: string, variantId: string, payload: Partial<Omit<ProductVariant, 'id' | 'skuSuffix'>>) =>
+    request<ProductVariant>(`/api/v1/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  deleteVariant: (productId: string, variantId: string) =>
+    request<{ ok: boolean }>(`/api/v1/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}`, {
+      method: 'DELETE',
+    }),
+  bulkUpdateProducts: (payload: Record<string, unknown>) =>
+    request<{ updatedCount: number; skipped: Array<{ productId: string; reason: string }> }>('/api/v1/products/bulk', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  bulkUpdateOffers: (payload: Record<string, unknown>) =>
+    request<{ updatedCount: number }>('/api/v1/offers/bulk', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  importCatalog: (payload: { mode: 'UPSERT_PRODUCTS_AND_OFFERS' | 'UPDATE_STOCK_ONLY'; rows: Array<Record<string, unknown>> }) =>
+    request<{
+      productsCreated: number;
+      productsUpdated: number;
+      offersCreated: number;
+      offersUpdated: number;
+      errors: string[];
+    }>('/api/v1/catalog/import', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   attachOffer: (payload: Record<string, unknown>) =>
     request('/api/v1/offers', { method: 'POST', body: JSON.stringify(payload) }),
@@ -151,6 +368,52 @@ export const api = {
     request(`/api/v1/suborders/${subOrderId}/assign`, { method: 'POST', body: JSON.stringify(payload) }),
   transitionSubOrder: (subOrderId: string, payload: Record<string, unknown>) =>
     request(`/api/v1/suborders/${subOrderId}/transition`, { method: 'POST', body: JSON.stringify(payload) }),
+  logDeliveryFailure: (
+    subOrderId: string,
+    payload: {
+      reason: DeliveryFailureReason;
+      note?: string;
+      rescheduledFor?: string | null;
+      feeXof?: number;
+      markDisputed?: boolean;
+    }
+  ) =>
+    request<SupplierSubOrder>(`/api/v1/suborders/${encodeURIComponent(subOrderId)}/delivery-failure`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  submitProofOfDelivery: (
+    subOrderId: string,
+    payload: {
+      recipientName: string;
+      confirmationCode: string;
+      courierId?: string | null;
+      note?: string;
+      photoDataUrl?: string | null;
+      markDelivered?: boolean;
+    }
+  ) =>
+    request<{ subOrder: SupplierSubOrder; storageProvider: 'supabase' | 'local' | null }>(
+      `/api/v1/suborders/${encodeURIComponent(subOrderId)}/proof-of-delivery`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+  submitSubOrderReturn: (
+    subOrderId: string,
+    payload: {
+      action: 'REQUEST_RETURN' | 'CONFIRM_RETURNED' | 'REJECT_RETURN' | 'OPEN_DISPUTE' | 'RESOLVE_DISPUTE';
+      reason: string;
+      condition?: 'SEALED' | 'OPENED' | 'DAMAGED' | 'WRONG_ITEM';
+      disputeCategory?: 'DELIVERY_FAILURE' | 'DAMAGED_PRODUCT' | 'WRONG_ITEM' | 'MISSING_ITEM' | 'COD_ISSUE' | 'OTHER';
+      restockOffer?: boolean;
+      returnFeeXof?: number;
+      photoDataUrl?: string | null;
+      resolutionStatus?: 'DELIVERED' | 'RETURNED' | 'CANCELLED' | 'COMPLETED';
+    }
+  ) =>
+    request<SupplierSubOrder>(`/api/v1/suborders/${encodeURIComponent(subOrderId)}/return`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   previewWhatsApp: (payload: { supplierId: string; subOrderId?: string | null; templateType: string }) =>
     request<{ message: string; waUrl: string; phone: string }>('/api/v1/communications/preview', {
@@ -171,6 +434,58 @@ export const api = {
     request('/api/v1/settlements', { method: 'POST', body: JSON.stringify(payload) }),
   createExpense: (payload: Record<string, unknown>) =>
     request('/api/v1/expenses', { method: 'POST', body: JSON.stringify(payload) }),
+  createRefund: (payload: {
+    orderId: string;
+    subOrderId?: string | null;
+    amountXof: number;
+    method: PaymentMethod;
+    paymentReference: string;
+    reason: string;
+    markSubOrderRefunded?: boolean;
+  }) =>
+    request<RefundRecord & { supplierAdjustmentRequired?: boolean }>('/api/v1/refunds', { method: 'POST', body: JSON.stringify(payload) }),
+  previewReconciliation: (payload: {
+    provider: ReconciliationProvider;
+    rows: Array<{
+      statementRef: string;
+      statementDate?: string;
+      amountXof: number;
+      orderReference?: string;
+      note?: string;
+    }>;
+  }) =>
+    request<{
+      provider: ReconciliationProvider;
+      summary: { total: number; matched: number; discrepancy: number; unmatched: number; duplicates: number };
+      rows: Array<{
+        statementRef: string;
+        statementDate: string;
+        amountXof: number;
+        orderReference: string;
+        note: string;
+        alreadyReconciled: boolean;
+        matchedPaymentId: string | null;
+        matchedOrderReference: string | null;
+        expectedAmountXof: number | null;
+        varianceXof: number;
+        status: 'MATCHED' | 'DISCREPANCY' | 'UNMATCHED';
+        currentPaymentStatus: string | null;
+      }>;
+    }>('/api/v1/reconciliations/preview', { method: 'POST', body: JSON.stringify(payload) }),
+  confirmReconciliation: (payload: {
+    provider: ReconciliationProvider;
+    rows: Array<{
+      statementRef: string;
+      statementDate?: string;
+      amountXof: number;
+      orderReference?: string;
+      note?: string;
+    }>;
+  }) =>
+    request<{ reconciledCount: number; skippedDuplicates: number; records: ReconciliationRecord[] }>(
+      '/api/v1/reconciliations/confirm',
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
   downloadFinanceCsv: async () => {
     const res = await fetch('/api/v1/finance/export-csv', {
       headers: activeBearerToken ? { Authorization: `Bearer ${activeBearerToken}` } : undefined,
@@ -190,6 +505,74 @@ export const api = {
   updateSettings: (payload: Record<string, unknown>) =>
     request('/api/v1/settings', { method: 'PATCH', body: JSON.stringify(payload) }),
 
+  listUsers: () =>
+    request<{ users: StaffUserAccount[]; supabaseUsersLoaded: boolean }>('/api/v1/users'),
+  createUser: (payload: {
+    email: string;
+    displayName: string;
+    role: RoleCode;
+    password: string;
+    supplierId?: string | null;
+    courierId?: string | null;
+  }) =>
+    request<StaffUserAccount>('/api/v1/users', { method: 'POST', body: JSON.stringify(payload) }),
+  updateUser: (
+    id: string,
+    payload: {
+      displayName?: string;
+      role?: RoleCode;
+      supplierId?: string | null;
+      courierId?: string | null;
+      isActive?: boolean;
+      password?: string;
+    }
+  ) =>
+    request<StaffUserAccount>(`/api/v1/users/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  supplierPortalOverview: () => request<SupplierPortalOverview>('/api/v1/portals/supplier/overview'),
+  supplierUpdateStock: (
+    offerId: string,
+    payload: { declaredQty: number; stockStatus?: 'AVAILABLE' | 'LOW_STOCK' | 'OUT_OF_STOCK' | 'PAUSED'; note?: string }
+  ) =>
+    request(`/api/v1/portals/supplier/offers/${encodeURIComponent(offerId)}/stock`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  supplierRespondSubOrder: (
+    subOrderId: string,
+    payload: { action: 'CONFIRM' | 'REJECT' | 'PREPARING' | 'READY_FOR_PICKUP'; note?: string }
+  ) =>
+    request(`/api/v1/portals/supplier/suborders/${encodeURIComponent(subOrderId)}/respond`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  courierPortalOverview: () => request<CourierPortalOverview>('/api/v1/portals/courier/overview'),
+  courierUpdateStatus: (subOrderId: string, payload: { toStatus: 'PICKED_UP' | 'IN_TRANSIT'; note?: string }) =>
+    request(`/api/v1/portals/courier/suborders/${encodeURIComponent(subOrderId)}/status`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  courierDeliverSubOrder: (
+    subOrderId: string,
+    payload: { recipientName: string; confirmationCode: string; note?: string; photoDataUrl?: string | null }
+  ) =>
+    request(`/api/v1/portals/courier/suborders/${encodeURIComponent(subOrderId)}/deliver`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  courierReportFailure: (
+    subOrderId: string,
+    payload: { reason: DeliveryFailureReason; note?: string; rescheduledFor?: string | null; markDisputed?: boolean }
+  ) =>
+    request(`/api/v1/portals/courier/suborders/${encodeURIComponent(subOrderId)}/failure`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   supabaseStatus: () =>
     request<{
       status: 'connected' | 'schema_missing' | 'not_configured' | 'error';
@@ -201,8 +584,8 @@ export const api = {
       tablesExpected: number;
       rowCounts: Record<string, number>;
     }>('/api/v1/supabase/status'),
-  supabaseSql: (file: '001' | '002' = '001') =>
-    request<{ file: '001' | '002'; sql: string }>(`/api/v1/supabase/sql?file=${file}`),
+  supabaseSql: (file: '001' | '002' | '003' | '004' | '005' = '001') =>
+    request<{ file: '001' | '002' | '003' | '004' | '005'; sql: string }>(`/api/v1/supabase/sql?file=${file}`),
   supabaseSync: (seedIfEmpty = false) =>
     request<{
       status: 'connected' | 'schema_missing' | 'not_configured' | 'error';

@@ -8,13 +8,22 @@ import {
   XCircle,
   Truck,
   ArrowRightLeft,
+  AlertTriangle,
+  RotateCcw,
+  ShieldAlert,
+  Banknote,
+  Camera,
 } from 'lucide-react';
 import {
+  DELIVERY_FAILURE_REASON_LABELS,
+  DISPUTE_CATEGORY_LABELS,
   PAYMENT_METHOD_LABELS,
   formatDateTime,
   formatXOF,
+  hasPermission,
   type AttributionCandidate,
   type AttributionMode,
+  type Order,
   type PaymentMethod,
   type SupplierSubOrder,
 } from '../../shared/types.ts';
@@ -22,6 +31,13 @@ import { api, type BootstrapPayload } from '../lib/api.ts';
 import { Drawer, Modal } from '../components/ModalDrawer.tsx';
 import { OrderStatusText, StockStatusText } from '../components/StatusText.tsx';
 import { WhatsAppModal } from '../components/WhatsAppModal.tsx';
+import {
+  DeliveryFailureModal,
+  ProofOfDeliveryModal,
+  QuickRefundModal,
+  ReturnDisputeModal,
+  type ReturnDisputeAction,
+} from '../components/orders/AfterSalesModals.tsx';
 
 export function OrdersView({
   data,
@@ -45,10 +61,13 @@ export function OrdersView({
   const [loadingCandidates, setLoadingCandidates] = useState(false);
   const [assignMode, setAssignMode] = useState<AttributionMode>(data.settings.defaultAttributionMode);
 
-  // Modale livraison avec code 4 chiffres
-  const [deliverSub, setDeliverSub] = useState<SupplierSubOrder | null>(null);
-  const [deliveryCode, setDeliveryCode] = useState('');
-  const [courierId, setCourierId] = useState('');
+  // Modales SAV, échec livraison & preuve de livraison
+  const [proofSub, setProofSub] = useState<SupplierSubOrder | null>(null);
+  const [failureSub, setFailureSub] = useState<SupplierSubOrder | null>(null);
+  const [returnCtx, setReturnCtx] = useState<{ sub: SupplierSubOrder; action: ReturnDisputeAction } | null>(null);
+  const [refundCtx, setRefundCtx] = useState<{ order: Order; sub: SupplierSubOrder; maxRefundable: number } | null>(null);
+
+  const canRefund = hasPermission(data.currentUser?.effectiveRole || 'ORDER_OPERATOR', 'finance');
 
   // WhatsApp assisté
   const [waCtx, setWaCtx] = useState<{
@@ -92,6 +111,16 @@ export function OrdersView({
       )
         return false;
       if (filter === 'COMPLETED' && ord.overallStatus !== 'COMPLETED') return false;
+      if (
+        filter === 'SAV' &&
+        (ord.refundedXof || 0) <= 0 &&
+        !subs.some(
+          (s) =>
+            ['RETURN_REQUESTED', 'RETURNED', 'REFUNDED', 'DISPUTED'].includes(s.status) ||
+            (s.deliveryAttempts || 0) > 0
+        )
+      )
+        return false;
 
       if (!q) return true;
       return (
@@ -102,6 +131,14 @@ export function OrdersView({
       );
     });
   }, [data.orders, data.subOrders, filter, search]);
+
+  const savKpis = useMemo(() => {
+    const returnRequestedCount = data.subOrders.filter((s) => s.status === 'RETURN_REQUESTED').length;
+    const returnedPendingRefundCount = data.subOrders.filter((s) => s.status === 'RETURNED').length;
+    const disputedCount = data.subOrders.filter((s) => s.status === 'DISPUTED').length;
+    const totalRefundedXof = data.orders.reduce((acc, o) => acc + (o.refundedXof || 0), 0);
+    return { returnRequestedCount, returnedPendingRefundCount, disputedCount, totalRefundedXof };
+  }, [data.subOrders, data.orders]);
 
   const selectedOrder = data.orders.find((o) => o.id === selectedOrderId) || null;
   const selectedSubs = selectedOrder ? data.subOrders.filter((s) => s.orderId === selectedOrder.id) : [];
@@ -140,8 +177,6 @@ export function OrdersView({
     try {
       await api.transitionSubOrder(sub.id, { toStatus, ...extra });
       notify('success', `${sub.reference} mis à jour.`);
-      setDeliverSub(null);
-      setDeliveryCode('');
       onRefresh();
     } catch (err) {
       notify('error', (err as Error).message);
@@ -208,6 +243,7 @@ export function OrdersView({
             { id: 'SUPPLIER_REJECTED', label: 'Rupture / Bascule' },
             { id: 'PREPARING', label: 'En cours' },
             { id: 'DELIVERED', label: 'Livrées / COD' },
+            { id: 'SAV', label: 'SAV / Litiges' },
             { id: 'COMPLETED', label: 'Clôturées' },
           ].map((t) => (
             <button
@@ -234,6 +270,27 @@ export function OrdersView({
           />
         </div>
       </div>
+
+      {filter === 'SAV' && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 bg-white border border-slate-200 rounded-lg divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+          <div className="p-4">
+            <p className="text-xs text-slate-500">Retours demandés</p>
+            <p className="mt-1 text-lg font-mono font-semibold text-amber-700">{savKpis.returnRequestedCount}</p>
+          </div>
+          <div className="p-4">
+            <p className="text-xs text-slate-500">Retours reçus à rembourser</p>
+            <p className="mt-1 text-lg font-mono font-semibold text-slate-900">{savKpis.returnedPendingRefundCount}</p>
+          </div>
+          <div className="p-4">
+            <p className="text-xs text-slate-500">Litiges ouverts</p>
+            <p className="mt-1 text-lg font-mono font-semibold text-red-700">{savKpis.disputedCount}</p>
+          </div>
+          <div className="p-4">
+            <p className="text-xs text-slate-500">Total remboursé</p>
+            <p className="mt-1 text-lg font-mono font-semibold text-teal-700">{formatXOF(savKpis.totalRefundedXof)}</p>
+          </div>
+        </div>
+      )}
 
       {/* Tableau des commandes */}
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
@@ -338,6 +395,11 @@ export function OrdersView({
                   </strong>{' '}
                   ({selectedPayment?.status || 'PENDING'})
                 </p>
+                {(selectedOrder.refundedXof || 0) > 0 && (
+                  <p className="font-mono font-tabular text-red-700 font-medium">
+                    Remboursé : {formatXOF(selectedOrder.refundedXof || 0)}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -497,19 +559,104 @@ export function OrdersView({
                       )}
 
                       {(sub.status === 'PICKED_UP' || sub.status === 'IN_TRANSIT') && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setProofSub(sub)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-teal-700 text-white text-xs font-medium hover:bg-teal-800"
+                          >
+                            <Camera className="w-3.5 h-3.5" />
+                            Confirmer livraison & preuve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setFailureSub(sub)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-amber-300 text-amber-800 bg-amber-50 text-xs font-medium hover:bg-amber-100"
+                          >
+                            <AlertTriangle className="w-3.5 h-3.5" />
+                            Échec livraison
+                          </button>
+                        </>
+                      )}
+
+                      {['IN_TRANSIT', 'DELIVERED', 'PAYMENT_CONFIRMED', 'COMPLETED'].includes(sub.status) && (
                         <button
                           type="button"
-                          onClick={() => {
-                            setDeliverSub(sub);
-                            setCourierId(sub.courierId || data.couriers[0]?.id || '');
-                            setDeliveryCode('');
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-teal-700 text-white text-xs font-medium hover:bg-teal-800"
+                          onClick={() => setReturnCtx({ sub, action: 'REQUEST_RETURN' })}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50"
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          Confirmer livraison (code)
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          Demander retour
                         </button>
                       )}
+
+                      {sub.status === 'RETURN_REQUESTED' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setReturnCtx({ sub, action: 'CONFIRM_RETURNED' })}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-900 text-white text-xs font-medium hover:bg-slate-800"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            Confirmer retour reçu
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setReturnCtx({ sub, action: 'REJECT_RETURN' })}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-amber-300 bg-amber-50 text-amber-800 text-xs font-medium hover:bg-amber-100"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            Refuser retour
+                          </button>
+                        </>
+                      )}
+
+                      {['PICKED_UP', 'IN_TRANSIT', 'DELIVERED', 'PAYMENT_PENDING', 'PAYMENT_CONFIRMED', 'COMPLETED', 'RETURN_REQUESTED'].includes(sub.status) && (
+                        <button
+                          type="button"
+                          onClick={() => setReturnCtx({ sub, action: 'OPEN_DISPUTE' })}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-red-200 text-red-700 text-xs font-medium hover:bg-red-50"
+                        >
+                          <ShieldAlert className="w-3.5 h-3.5" />
+                          Ouvrir litige
+                        </button>
+                      )}
+
+                      {sub.status === 'DISPUTED' && (
+                        <button
+                          type="button"
+                          onClick={() => setReturnCtx({ sub, action: 'RESOLVE_DISPUTE' })}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-900 text-white text-xs font-medium hover:bg-slate-800"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Résoudre litige
+                        </button>
+                      )}
+
+                      {['RETURNED', 'DISPUTED'].includes(sub.status) && (() => {
+                        const maxRefundable = Math.max(
+                          0,
+                          (selectedPayment?.collectedAmountXof || 0) - (selectedOrder.refundedXof || 0)
+                        );
+                        if (maxRefundable <= 0) return null;
+                        if (!canRefund) {
+                          return (
+                            <span className="text-[11px] font-medium text-amber-700">
+                              À rembourser (validation Finance requise)
+                            </span>
+                          );
+                        }
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setRefundCtx({ order: selectedOrder, sub, maxRefundable })}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-teal-700 text-white text-xs font-medium hover:bg-teal-800"
+                          >
+                            <Banknote className="w-3.5 h-3.5" />
+                            Rembourser
+                          </button>
+                        );
+                      })()}
 
                       {sub.settlementId && (
                         <span className="text-xs font-mono text-emerald-700 font-medium">
@@ -517,6 +664,102 @@ export function OrdersView({
                         </span>
                       )}
                     </div>
+
+                    {/* Informations SAV : tentatives échouées, preuve de livraison, retour, litige */}
+                    {(sub.proofOfDelivery ||
+                      (sub.deliveryFailureHistory && sub.deliveryFailureHistory.length > 0) ||
+                      sub.returnInfo ||
+                      sub.disputeInfo) && (
+                      <div className="p-3 rounded-md bg-slate-50 border border-slate-200 space-y-2 text-xs">
+                        {sub.proofOfDelivery && (
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <p className="font-semibold text-emerald-800">
+                                Preuve de livraison enregistrée (code {sub.proofOfDelivery.confirmationCode})
+                              </p>
+                              <p className="text-slate-600">
+                                Reçu par <strong>{sub.proofOfDelivery.recipientName}</strong> · {formatDateTime(sub.proofOfDelivery.capturedAt)}
+                                {sub.proofOfDelivery.note ? ` — ${sub.proofOfDelivery.note}` : ''}
+                              </p>
+                            </div>
+                            {sub.proofOfDelivery.photoUrl && (
+                              <a
+                                href={sub.proofOfDelivery.photoUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="shrink-0"
+                              >
+                                <img
+                                  src={sub.proofOfDelivery.photoUrl}
+                                  alt="Justificatif livraison"
+                                  className="w-12 h-12 rounded object-cover border border-slate-300"
+                                />
+                              </a>
+                            )}
+                          </div>
+                        )}
+                        {sub.deliveryFailureHistory && sub.deliveryFailureHistory.length > 0 && (
+                          <div className="space-y-1">
+                            <p className="font-semibold text-amber-800">
+                              Tentatives échouées ({sub.deliveryAttempts || sub.deliveryFailureHistory.length})
+                            </p>
+                            {sub.deliveryFailureHistory.slice(0, 3).map((df) => (
+                              <p key={df.id} className="text-slate-600">
+                                <span className="font-mono">{formatDateTime(df.createdAt)}</span> · {DELIVERY_FAILURE_REASON_LABELS[df.reason]}
+                                {df.rescheduledFor ? ` (report : ${df.rescheduledFor})` : ''}
+                                {df.feeXof > 0 ? ` · Frais : ${formatXOF(df.feeXof)}` : ''}
+                              </p>
+                            ))}
+                          </div>
+                        )}
+                        {sub.returnInfo && (
+                          <div className="flex items-start justify-between gap-3">
+                            <p className="text-slate-700">
+                              <strong className="text-slate-900">
+                                Retour ({sub.returnInfo.condition}
+                                {sub.returnInfo.requestedBy ? ` · par ${sub.returnInfo.requestedBy}` : ''}) :
+                              </strong>{' '}
+                              {sub.returnInfo.reason}
+                              {sub.returnInfo.returnFeeXof ? ` · Frais retour : ${formatXOF(sub.returnInfo.returnFeeXof)}` : ''}
+                              {sub.returnInfo.restockOffer ? ' · Remis en stock' : ''}
+                              {sub.returnInfo.refundedAt ? ' · Remboursé' : ''}
+                              {sub.returnInfo.rejectedReason ? ` · Refusé : ${sub.returnInfo.rejectedReason}` : ''}
+                            </p>
+                            {sub.returnInfo.photoUrl && (
+                              <a href={sub.returnInfo.photoUrl} target="_blank" rel="noreferrer" className="shrink-0">
+                                <img
+                                  src={sub.returnInfo.photoUrl}
+                                  alt="Justificatif retour"
+                                  className="w-12 h-12 rounded object-cover border border-slate-300"
+                                />
+                              </a>
+                            )}
+                          </div>
+                        )}
+                        {sub.disputeInfo && (
+                          <div className="flex items-start justify-between gap-3">
+                            <p className="text-red-800">
+                              <strong>
+                                Litige
+                                {sub.disputeInfo.category ? ` (${DISPUTE_CATEGORY_LABELS[sub.disputeInfo.category]})` : ''}
+                                {sub.disputeInfo.openedBy ? ` · par ${sub.disputeInfo.openedBy}` : ''} :
+                              </strong>{' '}
+                              {sub.disputeInfo.reason}
+                              {sub.disputeInfo.resolution ? ` — Résolu : ${sub.disputeInfo.resolution}` : ''}
+                            </p>
+                            {sub.disputeInfo.evidencePhotoUrl && (
+                              <a href={sub.disputeInfo.evidencePhotoUrl} target="_blank" rel="noreferrer" className="shrink-0">
+                                <img
+                                  src={sub.disputeInfo.evidencePhotoUrl}
+                                  alt="Preuve litige"
+                                  className="w-12 h-12 rounded object-cover border border-red-200"
+                                />
+                              </a>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {/* Historique compact */}
                     <div className="pt-2 border-t border-slate-100 space-y-1">
@@ -621,63 +864,34 @@ export function OrdersView({
         </div>
       </Modal>
 
-      {/* MODALE LIVRAISON AVEC CODE DE CONFIRMATION */}
-      <Modal
-        open={!!deliverSub}
-        onClose={() => setDeliverSub(null)}
-        title="Confirmer la livraison client"
-        subtitle="Le code à 4 chiffres évite les clôtures fictives. La commande passera en paiement attendu tant que le cash n’est pas reversé."
-      >
-        {deliverSub && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleTransition(deliverSub, 'DELIVERED', {
-                courierId,
-                deliveryConfirmationCode: deliveryCode,
-                note: `Remise confirmée avec code ${deliveryCode}.`,
-              });
-            }}
-            className="space-y-4"
-          >
-            <p className="text-xs text-slate-600">
-              Code attendu pour cette démonstration :{' '}
-              <strong className="font-mono text-slate-900">{deliverSub.deliveryConfirmationCode}</strong>
-            </p>
-            <label className="block text-xs font-medium text-slate-700">
-              Livreur ayant remis le colis
-              <select
-                value={courierId}
-                onChange={(e) => setCourierId(e.target.value)}
-                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
-              >
-                {data.couriers.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name} ({c.phone})</option>
-                ))}
-              </select>
-            </label>
-            <label className="block text-xs font-medium text-slate-700">
-              Code de confirmation fourni par le client *
-              <input
-                required
-                type="text"
-                value={deliveryCode}
-                onChange={(e) => setDeliveryCode(e.target.value)}
-                placeholder="Ex: 4821"
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
-              />
-            </label>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setDeliverSub(null)} className="px-4 py-2 rounded-md border border-slate-300 text-xs font-medium">
-                Annuler
-              </button>
-              <button type="submit" className="px-4 py-2 rounded-md bg-teal-700 text-white text-xs font-medium hover:bg-teal-800">
-                Valider la livraison
-              </button>
-            </div>
-          </form>
-        )}
-      </Modal>
+      <ProofOfDeliveryModal
+        sub={proofSub}
+        couriers={data.couriers}
+        onClose={() => setProofSub(null)}
+        onSaved={onRefresh}
+        notify={notify}
+      />
+
+      <DeliveryFailureModal
+        sub={failureSub}
+        onClose={() => setFailureSub(null)}
+        onSaved={onRefresh}
+        notify={notify}
+      />
+
+      <ReturnDisputeModal
+        ctx={returnCtx}
+        onClose={() => setReturnCtx(null)}
+        onSaved={onRefresh}
+        notify={notify}
+      />
+
+      <QuickRefundModal
+        ctx={refundCtx}
+        onClose={() => setRefundCtx(null)}
+        onSaved={onRefresh}
+        notify={notify}
+      />
 
       {/* MODALE CRÉATION COMMANDE MULTI-PRODUITS */}
       <Modal

@@ -357,6 +357,10 @@ DROP POLICY IF EXISTS settlements_write_finance ON public.supplier_settlements;
 CREATE POLICY settlements_write_finance ON public.supplier_settlements
   FOR INSERT WITH CHECK (public.has_permission('finance'));
 
+DROP POLICY IF EXISTS settlements_update_finance ON public.supplier_settlements;
+CREATE POLICY settlements_update_finance ON public.supplier_settlements
+  FOR UPDATE USING (public.has_permission('finance')) WITH CHECK (public.has_permission('finance'));
+
 DROP POLICY IF EXISTS expenses_finance_all ON public.expenses;
 CREATE POLICY expenses_finance_all ON public.expenses
   FOR ALL USING (public.has_permission('finance')) WITH CHECK (public.has_permission('finance'));

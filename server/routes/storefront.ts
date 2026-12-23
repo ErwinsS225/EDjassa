@@ -2,7 +2,14 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { z } from 'zod';
-import { ORDER_STATUS_LABELS, type OrderStatus, type PaymentMethod } from '../../shared/types.ts';
+import {
+  ALLOWED_SUBORDER_TRANSITIONS,
+  DISPUTE_CATEGORY_LABELS,
+  ORDER_STATUS_LABELS,
+  type DisputeCategory,
+  type OrderStatus,
+  type PaymentMethod,
+} from '../../shared/types.ts';
 import { generateId, loadState, withTransaction } from '../store.ts';
 import { availableToSell, isOfferStale, recomputeOrderOverallStatus } from '../engine.ts';
 import { pushAudit } from '../lib/audit.ts';
@@ -769,15 +776,8 @@ storefrontRouter.post('/orders', async (req, res) => {
     return;
   }
 
-  // Garde-fou serveur strict : un compte client authentifié est requis pour valider la commande
+  // Commande invité autorisée (PROMPT_MASTER §16.4) : compte client facultatif
   const customer = extractBearerCustomer(req);
-  if (!customer) {
-    res.status(401).json({
-      error: 'Connectez-vous ou créez votre compte client pour valider votre commande.',
-      code: 'AUTH_REQUIRED',
-    });
-    return;
-  }
 
   pruneIdempotencyCache();
 
@@ -785,6 +785,7 @@ storefrontRouter.post('/orders', async (req, res) => {
     idempotencyKey: z.string().trim().min(8).max(80).optional(),
     customerName: z.string().trim().min(2, 'Veuillez saisir votre nom complet (2 caractères minimum).').max(120),
     customerPhone: z.string().trim().min(8, 'Numéro de téléphone invalide.').max(30),
+    guestEmail: z.string().trim().email('Adresse e-mail invalide.').max(120).optional().or(z.literal('')),
     commune: z.string().trim().min(2, 'Choisissez votre commune de livraison.').max(60),
     addressLandmark: z
       .string()
@@ -943,8 +944,13 @@ storefrontRouter.post('/orders', async (req, res) => {
       }
 
       const slotLabel = DELIVERY_SLOT_LABELS[d.deliverySlot as DeliverySlot];
+      const normalizedGuestEmail = d.guestEmail ? d.guestEmail.trim().toLowerCase() : '';
       const composedNotes = [
-        `Compte : ${customer.email}`,
+        customer
+          ? `Compte : ${customer.email}`
+          : normalizedGuestEmail
+            ? `Commande invité (${normalizedGuestEmail})`
+            : 'Commande invité',
         `Créneau : ${slotLabel}`,
         d.paymentMethod === 'COD' && cashTenderedXof !== null
           ? `Espèces prévues : ${cashTenderedXof} FCFA (monnaie : ${changeDueXof} FCFA)`
@@ -1141,6 +1147,7 @@ storefrontRouter.post('/orders/track', (req, res) => {
 
   const subs = state.subOrders.filter((s) => s.orderId === order.id);
   const payment = state.payments.find((p) => p.orderId === order.id);
+  const policyDays = state.settings.returnPolicyDays ?? 7;
 
   // Aucune donnée fournisseur, coût d'achat ou marge exposée
   res.json({
@@ -1152,22 +1159,193 @@ storefrontRouter.post('/orders/track', (req, res) => {
     paymentStatus: payment?.status || 'PENDING',
     subtotalXof: order.subtotalXof,
     deliveryFeeChargedXof: order.deliveryFeeChargedXof,
+    refundedXof: order.refundedXof || 0,
     totalCustomerXof: order.totalCustomerXof,
     overallStatus: order.overallStatus,
     overallStatusLabel: ORDER_STATUS_LABELS[order.overallStatus],
+    returnPolicyDays: policyDays,
     createdAt: order.createdAt,
-    parcels: subs.map((s, idx) => ({
-      parcelNumber: idx + 1,
-      parcelTotal: subs.length,
-      productName: s.productNameSnapshot,
-      variantLabel: s.variantLabel,
-      quantity: s.quantity,
-      status: s.status,
-      statusLabel: ORDER_STATUS_LABELS[s.status],
-      deliveredAt: s.deliveredAt,
-      updatedAt: s.updatedAt,
-    })),
+    parcels: subs.map((s, idx) => {
+      const refDate = s.deliveredAt || s.updatedAt || order.createdAt;
+      const ageDays = (Date.now() - new Date(refDate).getTime()) / (24 * 3600 * 1000);
+      const returnWindowOpen = policyDays > 0 && ageDays <= policyDays;
+      return {
+        parcelNumber: idx + 1,
+        parcelTotal: subs.length,
+        productName: s.productNameSnapshot,
+        variantLabel: s.variantLabel,
+        quantity: s.quantity,
+        status: s.status,
+        statusLabel: ORDER_STATUS_LABELS[s.status],
+        deliveredAt: s.deliveredAt,
+        updatedAt: s.updatedAt,
+        canRequestReturn:
+          returnWindowOpen &&
+          ['DELIVERED', 'PAYMENT_CONFIRMED', 'COMPLETED'].includes(s.status) &&
+          ALLOWED_SUBORDER_TRANSITIONS[s.status]?.includes('RETURN_REQUESTED'),
+        canOpenDispute:
+          ['PICKED_UP', 'IN_TRANSIT', 'DELIVERED', 'PAYMENT_PENDING', 'PAYMENT_CONFIRMED', 'COMPLETED', 'RETURN_REQUESTED'].includes(
+            s.status
+          ) && ALLOWED_SUBORDER_TRANSITIONS[s.status]?.includes('DISPUTED'),
+        returnInfo: s.returnInfo
+          ? {
+              reason: s.returnInfo.reason,
+              condition: s.returnInfo.condition,
+              requestedAt: s.returnInfo.requestedAt,
+              receivedAt: s.returnInfo.receivedAt,
+              refundedAt: s.returnInfo.refundedAt,
+              rejectedReason: s.returnInfo.rejectedReason ?? null,
+            }
+          : null,
+        disputeInfo: s.disputeInfo
+          ? {
+              category: s.disputeInfo.category ?? 'OTHER',
+              categoryLabel: DISPUTE_CATEGORY_LABELS[s.disputeInfo.category ?? 'OTHER'],
+              reason: s.disputeInfo.reason,
+              openedAt: s.disputeInfo.openedAt,
+              resolution: s.disputeInfo.resolution,
+              resolvedAt: s.disputeInfo.resolvedAt,
+            }
+          : null,
+      };
+    }),
   });
+});
+
+// Demande client de retour ou ouverture de litige vérifiée par référence + téléphone (compatible invité)
+storefrontRouter.post('/orders/after-sales', async (req, res) => {
+  const ip = req.ip || 'unknown';
+  if (!checkRateLimit(`sf-sav:${ip}`)) {
+    res.status(429).json({ error: 'Trop de demandes envoyées. Patientez quelques minutes.' });
+    return;
+  }
+
+  const schema = z.object({
+    reference: z.string().trim().min(4).max(40),
+    phone: z.string().trim().min(8).max(30),
+    parcelNumber: z.coerce.number().int().min(1).max(50),
+    action: z.enum(['REQUEST_RETURN', 'OPEN_DISPUTE']),
+    condition: z.enum(['SEALED', 'OPENED', 'DAMAGED', 'WRONG_ITEM']).optional().default('SEALED'),
+    disputeCategory: z
+      .enum(['DELIVERY_FAILURE', 'DAMAGED_PRODUCT', 'WRONG_ITEM', 'MISSING_ITEM', 'COD_ISSUE', 'OTHER'])
+      .optional()
+      .default('OTHER'),
+    reason: z.string().trim().min(8, 'Précisez votre motif (8 caractères minimum).').max(300),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Demande invalide.' });
+    return;
+  }
+
+  try {
+    const result = await withTransaction((state) => {
+      const d = parsed.data;
+      const order = state.orders.find((o) => o.reference.toLowerCase() === d.reference.toLowerCase());
+      if (!order || !phonesMatch(order.customerPhone, d.phone)) {
+        throw Object.assign(new Error('Commande introuvable pour cette référence et ce numéro.'), { status: 404 });
+      }
+      const subs = state.subOrders.filter((s) => s.orderId === order.id);
+      const sub = subs[d.parcelNumber - 1];
+      if (!sub) {
+        throw Object.assign(new Error('Colis introuvable sur cette commande.'), { status: 404 });
+      }
+
+      const now = new Date().toISOString();
+      const prevStatus = sub.status;
+      const policyDays = state.settings.returnPolicyDays ?? 7;
+
+      if (d.action === 'REQUEST_RETURN') {
+        const refDate = sub.deliveredAt || sub.updatedAt || order.createdAt;
+        const ageDays = (Date.now() - new Date(refDate).getTime()) / (24 * 3600 * 1000);
+        if (policyDays <= 0 || ageDays > policyDays) {
+          throw Object.assign(
+            new Error(`Le délai de retour (${policyDays} jour(s)) est dépassé pour ce colis.`),
+            { status: 400 }
+          );
+        }
+        if (!ALLOWED_SUBORDER_TRANSITIONS[sub.status]?.includes('RETURN_REQUESTED')) {
+          throw Object.assign(
+            new Error('Une demande de retour n’est pas possible au statut actuel de ce colis.'),
+            { status: 400 }
+          );
+        }
+        sub.status = 'RETURN_REQUESTED';
+        sub.returnInfo = {
+          reason: d.reason,
+          condition: d.condition,
+          requestedAt: now,
+          receivedAt: null,
+          refundedAt: null,
+          restockOffer: false,
+          photoUrl: null,
+          requestedBy: 'CUSTOMER',
+        };
+        sub.history.push({
+          id: generateId('h'),
+          fromStatus: prevStatus,
+          toStatus: 'RETURN_REQUESTED',
+          actor: order.customerName,
+          role: 'CUSTOMER_SUPPORT',
+          note: `Demande de retour client (${d.condition}) : ${d.reason}`,
+          createdAt: now,
+        });
+      } else {
+        if (!ALLOWED_SUBORDER_TRANSITIONS[sub.status]?.includes('DISPUTED')) {
+          throw Object.assign(
+            new Error('Un litige ne peut pas être ouvert au statut actuel de ce colis.'),
+            { status: 400 }
+          );
+        }
+        const cat = d.disputeCategory as DisputeCategory;
+        sub.status = 'DISPUTED';
+        sub.disputeInfo = {
+          reason: d.reason,
+          category: cat,
+          openedBy: 'CUSTOMER',
+          openedAt: now,
+          resolution: null,
+          resolutionStatus: null,
+          resolvedAt: null,
+          evidencePhotoUrl: null,
+        };
+        sub.history.push({
+          id: generateId('h'),
+          fromStatus: prevStatus,
+          toStatus: 'DISPUTED',
+          actor: order.customerName,
+          role: 'CUSTOMER_SUPPORT',
+          note: `Litige ouvert par le client (${DISPUTE_CATEGORY_LABELS[cat]}) : ${d.reason}`,
+          createdAt: now,
+        });
+      }
+
+      sub.updatedAt = now;
+      recomputeOrderOverallStatus(order.id, state);
+      pushAudit(
+        state,
+        `CUSTOMER_${d.action}`,
+        'SUB_ORDER',
+        sub.id,
+        `Client ${order.customerName} (${order.reference}, colis #${d.parcelNumber}) : ${d.action} — ${d.reason}`,
+        prevStatus,
+        sub.status,
+        { name: order.customerName, role: 'CUSTOMER_SUPPORT' }
+      );
+
+      return {
+        reference: order.reference,
+        parcelNumber: d.parcelNumber,
+        status: sub.status,
+        statusLabel: ORDER_STATUS_LABELS[sub.status],
+      };
+    });
+
+    res.status(201).json(result);
+  } catch (err: unknown) {
+    const e = err as { status?: number; message?: string };
+    res.status(e.status || 500).json({ error: e.message || 'Impossible d’enregistrer votre demande.' });
+  }
 });
 
 const NEWSLETTER_FILE = path.resolve(process.cwd(), 'data', 'newsletter.json');

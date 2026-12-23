@@ -5,8 +5,10 @@ import { generateId, loadState, withTransaction } from '../store.ts';
 import { detectDuplicates } from '../engine.ts';
 import { pushAudit } from '../lib/audit.ts';
 import { requireAuth, requirePermission } from '../middleware/auth.ts';
+import { catalogExtrasRouter } from './catalogExtras.ts';
 
 export const catalogRouter = express.Router();
+catalogRouter.use('/', catalogExtrasRouter);
 
 catalogRouter.post('/categories', requirePermission('catalog'), async (req, res) => {
   const schema = z.object({
@@ -153,6 +155,28 @@ catalogRouter.post('/products', requirePermission('catalog'), async (req, res) =
       const now = new Date().toISOString();
       const autoSku =
         d.sku?.trim() || `${category.slug.slice(0, 3).toUpperCase()}-${String(state.products.length + 1).padStart(3, '0')}`;
+      if (!Array.isArray(state.brands)) state.brands = [];
+      const brandName = d.brand.trim() || 'Générique';
+      const brandSlug = brandName
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '') || 'generique';
+      let brandRecord = state.brands.find((b) => b.slug === brandSlug);
+      if (!brandRecord) {
+        brandRecord = {
+          id: generateId('brd'),
+          name: brandName,
+          slug: brandSlug,
+          description: '',
+          country: '',
+          isActive: true,
+          createdAt: now,
+          updatedAt: now,
+        };
+        state.brands.push(brandRecord);
+      }
       const product = {
         id: generateId('prod'),
         sku: autoSku,
@@ -165,7 +189,8 @@ catalogRouter.post('/products', requirePermission('catalog'), async (req, res) =
           .replace(/(^-|-$)/g, ''),
         description: d.description.trim(),
         categoryId: d.categoryId,
-        brand: d.brand.trim() || 'Générique',
+        brandId: brandRecord.id,
+        brand: brandRecord.name,
         barcode: d.barcode.trim(),
         condition: 'NEW' as const,
         specifications: {},
@@ -274,9 +299,34 @@ catalogRouter.patch('/products/:id', requirePermission('catalog'), async (req, r
         prod.publicationStatus = nextStatus;
       }
       if (typeof req.body.featured === 'boolean') prod.featured = req.body.featured;
+      if (typeof req.body.description === 'string') prod.description = req.body.description.trim();
+      if (typeof req.body.imageAuthorized === 'boolean') prod.imageAuthorized = req.body.imageAuthorized;
+      if (typeof req.body.imageSource === 'string') prod.imageSource = req.body.imageSource.trim();
+      if (typeof req.body.brandId === 'string') {
+        const b = (state.brands || []).find((br) => br.id === req.body.brandId);
+        if (b) {
+          prod.brandId = b.id;
+          prod.brand = b.name;
+        }
+      }
       if (typeof req.body.verifyCompliance === 'boolean' && prod.cosmeticCompliance) {
         prod.cosmeticCompliance.verifiedByAdmin = req.body.verifyCompliance;
         prod.cosmeticCompliance.verifiedAt = req.body.verifyCompliance ? new Date().toISOString() : null;
+      }
+      if (req.body.cosmeticCompliance && typeof req.body.cosmeticCompliance === 'object') {
+        const cc = req.body.cosmeticCompliance as Record<string, unknown>;
+        prod.cosmeticCompliance = {
+          originCountry: String(cc.originCountry ?? prod.cosmeticCompliance?.originCountry ?? ''),
+          batchNumber: String(cc.batchNumber ?? prod.cosmeticCompliance?.batchNumber ?? ''),
+          expiryDate: String(cc.expiryDate ?? prod.cosmeticCompliance?.expiryDate ?? ''),
+          ingredientsSummary: String(cc.ingredientsSummary ?? prod.cosmeticCompliance?.ingredientsSummary ?? ''),
+          verifiedByAdmin: typeof cc.verifiedByAdmin === 'boolean'
+            ? cc.verifiedByAdmin
+            : (prod.cosmeticCompliance?.verifiedByAdmin ?? false),
+          verifiedAt: typeof cc.verifiedByAdmin === 'boolean' && cc.verifiedByAdmin
+            ? new Date().toISOString()
+            : (prod.cosmeticCompliance?.verifiedAt ?? null),
+        };
       }
       prod.updatedAt = new Date().toISOString();
       pushAudit(

@@ -81,6 +81,7 @@ export function CheckoutView({
   const [step, setStep] = useState<CheckoutStep>(1);
   const [customerName, setCustomerName] = useState(customer?.fullName || '');
   const [customerPhone, setCustomerPhone] = useState(customer?.phone || '+225 ');
+  const [guestEmail, setGuestEmail] = useState('');
   const [commune, setCommune] = useState(
     selectedCommune || customer?.commune || zones[0]?.commune || 'Cocody'
   );
@@ -268,6 +269,7 @@ export function CheckoutView({
         idempotencyKey: idempotencyKeyRef.current,
         customerName: customerName.trim(),
         customerPhone: normalizedPhone,
+        ...(guestEmail.trim() ? { guestEmail: guestEmail.trim() } : {}),
         commune,
         addressLandmark: addressLandmark.trim(),
         deliverySlot,
@@ -286,10 +288,6 @@ export function CheckoutView({
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       if (err instanceof StorefrontApiError) {
-        if (err.status === 401 || err.code === 'AUTH_REQUIRED') {
-          onRequireAuth('login');
-          return;
-        }
         setFieldErrors(err.fieldErrors);
         setFormError(err.message);
         if (err.fieldErrors.customerName || err.fieldErrors.customerPhone || err.fieldErrors.commune || err.fieldErrors.addressLandmark) {
@@ -469,54 +467,6 @@ export function CheckoutView({
     );
   }
 
-  // Garde-fou UI : pousse le visiteur à créer son compte ou se connecter avant de valider la commande
-  if (!customer) {
-    return (
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12 space-y-6">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          Retour au catalogue
-        </button>
-
-        <div className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl p-6 sm:p-8 space-y-6">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 text-xs font-medium text-teal-800 dark:text-teal-400">
-              <ShieldCheck className="w-4 h-4" />
-              <span>Inscription requise pour valider votre commande</span>
-            </div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-neutral-100 tracking-tight">
-              Créez votre compte client en quelques secondes
-            </h1>
-            <p className="text-sm text-slate-600 dark:text-neutral-400 leading-relaxed">
-              Votre panier de <strong className="text-slate-900 dark:text-neutral-100">{items.reduce((s, i) => s + i.quantity, 0)} article(s)</strong> ({formatXOF(total)} livraison incluse vers {commune}) est sauvegardé. L’inscription permet de sécuriser vos coordonnées, préparer votre livraison en espèces et suivre chaque colis.
-            </p>
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-3">
-            <button
-              type="button"
-              onClick={() => onRequireAuth('register')}
-              className="flex-1 py-3 px-5 rounded-md bg-slate-900 dark:bg-teal-600 text-white text-sm font-medium hover:bg-slate-800 dark:hover:bg-teal-500 transition-colors"
-            >
-              Créer mon compte gratuitement
-            </button>
-            <button
-              type="button"
-              onClick={() => onRequireAuth('login')}
-              className="py-3 px-5 rounded-md border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-sm font-medium text-slate-800 dark:text-neutral-200 hover:bg-slate-50 dark:hover:bg-neutral-800 transition-colors"
-            >
-              J’ai déjà un compte
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   const stepsMeta: Array<{ id: CheckoutStep; label: string }> = [
     { id: 1, label: 'Livraison' },
     { id: 2, label: 'Paiement' },
@@ -581,7 +531,22 @@ export function CheckoutView({
           {step === 3 && 'Vérifiez et confirmez votre commande'}
         </h1>
         <p className="text-sm text-slate-500 dark:text-neutral-400 mt-1">
-          Connecté en tant que <strong className="text-slate-800 dark:text-neutral-200">{customer.fullName}</strong> ({customer.email}). Chaque article est confirmé avec nos partenaires avant départ du livreur.
+          {customer ? (
+            <>
+              Connecté en tant que <strong className="text-slate-800 dark:text-neutral-200">{customer.fullName}</strong> ({customer.email}). Chaque article est confirmé avec nos partenaires avant départ du livreur.
+            </>
+          ) : (
+            <>
+              Commande rapide sans compte obligatoire — vous pourrez suivre vos colis avec votre référence et votre téléphone.{' '}
+              <button
+                type="button"
+                onClick={() => onRequireAuth('login')}
+                className="text-teal-800 dark:text-teal-400 font-medium hover:underline"
+              >
+                Déjà client ? Se connecter
+              </button>
+            </>
+          )}
         </p>
       </div>
 
@@ -648,6 +613,27 @@ export function CheckoutView({
                   )}
                 </label>
               </div>
+
+              {!customer && (
+                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
+                  E-mail (optionnel — pour reçu et suivi)
+                  <input
+                    type="email"
+                    value={guestEmail}
+                    onChange={(e) => {
+                      setGuestEmail(e.target.value);
+                      clearFieldError('guestEmail');
+                    }}
+                    placeholder="Ex : nom@exemple.ci"
+                    className={`mt-1 w-full rounded-md border px-3 py-2.5 text-sm text-slate-900 dark:text-neutral-100 bg-white dark:bg-neutral-950 placeholder:text-slate-400 dark:placeholder:text-neutral-500 ${
+                      fieldErrors.guestEmail ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30' : 'border-slate-300 dark:border-neutral-700'
+                    }`}
+                  />
+                  {fieldErrors.guestEmail && (
+                    <span className="block text-[11px] text-red-700 dark:text-red-400 mt-1">{fieldErrors.guestEmail}</span>
+                  )}
+                </label>
+              )}
 
               <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300">
                 Commune de livraison (Abidjan) *

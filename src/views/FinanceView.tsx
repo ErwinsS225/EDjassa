@@ -9,6 +9,7 @@ import {
 } from '../../shared/types.ts';
 import { api, type BootstrapPayload } from '../lib/api.ts';
 import { Modal } from '../components/ModalDrawer.tsx';
+import { ReconciliationPanel } from '../components/finance/ReconciliationPanel.tsx';
 
 export function FinanceView({
   data,
@@ -19,7 +20,7 @@ export function FinanceView({
   onRefresh: () => void;
   notify: (type: 'success' | 'error', text: string) => void;
 }) {
-  const [subTab, setSubTab] = useState<'PAYMENTS' | 'SETTLEMENTS' | 'LEDGER' | 'EXPENSES'>('PAYMENTS');
+  const [subTab, setSubTab] = useState<'PAYMENTS' | 'RECONCILIATION' | 'SETTLEMENTS' | 'REFUNDS' | 'LEDGER' | 'EXPENSES'>('PAYMENTS');
   const [collectPay, setCollectPay] = useState<PaymentRecord | null>(null);
   const [collectForm, setCollectForm] = useState({
     collectedAmountXof: 0,
@@ -43,7 +44,31 @@ export function FinanceView({
     amountXof: 2000,
   });
 
+  const [refundOpen, setRefundOpen] = useState(false);
+  const [refundForm, setRefundForm] = useState({
+    orderId: '',
+    subOrderId: '',
+    amountXof: 0,
+    method: 'WAVE' as PaymentMethod,
+    paymentReference: '',
+    reason: '',
+    markSubOrderRefunded: true,
+  });
+
   const metrics = data.metrics;
+  const refunds = data.refunds || [];
+  const reconciliations = data.reconciliations || [];
+  const refundableOrders = useMemo(
+    () =>
+      data.orders
+        .map((ord) => {
+          const pay = data.payments.find((p) => p.orderId === ord.id);
+          const maxRefundable = Math.max(0, (pay?.collectedAmountXof || 0) - (ord.refundedXof || 0));
+          return { ord, maxRefundable };
+        })
+        .filter((x) => x.maxRefundable > 0),
+    [data.orders, data.payments]
+  );
 
   // Sous-commandes livrées, non encore réglées, groupées par fournisseur
   const payableGroups = useMemo(() => {
@@ -151,16 +176,92 @@ export function FinanceView({
     }
   };
 
+  const handleSubmitRefund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await api.createRefund({
+        orderId: refundForm.orderId,
+        subOrderId: refundForm.subOrderId || null,
+        amountXof: Math.round(refundForm.amountXof),
+        method: refundForm.method,
+        paymentReference: refundForm.paymentReference.trim(),
+        reason: refundForm.reason.trim(),
+        markSubOrderRefunded: refundForm.markSubOrderRefunded,
+      });
+      if (res.supplierAdjustmentRequired) {
+        notify(
+          'success',
+          `Remboursement enregistré (${formatXOF(refundForm.amountXof)}). Attention : le fournisseur avait déjà été réglé — régularisation requise.`
+        );
+      } else {
+        notify('success', `Remboursement enregistré (${formatXOF(refundForm.amountXof)}).`);
+      }
+      setRefundOpen(false);
+      setRefundForm({
+        orderId: '',
+        subOrderId: '',
+        amountXof: 0,
+        method: 'WAVE',
+        paymentReference: '',
+        reason: '',
+        markSubOrderRefunded: true,
+      });
+      onRefresh();
+    } catch (err) {
+      notify('error', (err as Error).message);
+    }
+  };
+
   return (
     <div className="space-y-5 animate-panel-in">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">Comptabilité FCFA & trésorerie</h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl font-semibold text-slate-900 tracking-tight">Comptabilité FCFA & trésorerie</h1>
+            <span
+              className={`text-[11px] font-medium px-2 py-0.5 rounded border ${
+                data.environment === 'production'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  : 'border-amber-200 bg-amber-50 text-amber-800'
+              }`}
+            >
+              {data.environment === 'production' ? 'Production' : 'Environnement démo'}
+            </span>
+          </div>
           <p className="text-sm text-slate-500 mt-0.5">
-            Chaque FCFA encaissé, dépensé ou dû est tracé en entiers XOF dans un grand livre immuable.
+            Chaque FCFA encaissé, remboursé, dépensé ou dû est tracé en entiers XOF dans un grand livre immuable.
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <button
+            type="button"
+            disabled={refundableOrders.length === 0}
+            onClick={() => {
+              const first = refundableOrders[0];
+              if (first) {
+                const orderSubs = data.subOrders.filter((s) => s.orderId === first.ord.id);
+                const defaultSub =
+                  orderSubs.find((s) => ['RETURNED', 'DISPUTED'].includes(s.status)) || orderSubs[0];
+                const defaultAmt = defaultSub
+                  ? Math.min(first.maxRefundable, defaultSub.unitPublicPriceXof * defaultSub.quantity)
+                  : first.maxRefundable;
+                setRefundForm({
+                  orderId: first.ord.id,
+                  subOrderId: defaultSub?.id || '',
+                  amountXof: defaultAmt > 0 ? defaultAmt : first.maxRefundable,
+                  method: first.ord.paymentMethod,
+                  paymentReference: '',
+                  reason: '',
+                  markSubOrderRefunded: !!defaultSub && ['RETURNED', 'DISPUTED'].includes(defaultSub.status),
+                });
+              }
+              setRefundOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Remboursement
+          </button>
           <button
             type="button"
             onClick={() => setExpOpen(true)}
@@ -209,7 +310,9 @@ export function FinanceView({
       <div className="flex items-center gap-0.5 p-1 bg-slate-200/70 rounded-lg overflow-x-auto w-fit">
         {[
           { id: 'PAYMENTS', label: `Encaissements & COD (${data.payments.length})` },
+          { id: 'RECONCILIATION', label: `Rapprochement (${reconciliations.length})` },
           { id: 'SETTLEMENTS', label: `Règlements fournisseurs (${data.settlements.length})` },
+          { id: 'REFUNDS', label: `Remboursements (${refunds.length})` },
           { id: 'LEDGER', label: `Grand livre (${data.ledger.length})` },
           { id: 'EXPENSES', label: `Dépenses (${data.expenses.length})` },
         ].map((t) => (
@@ -281,11 +384,13 @@ export function FinanceView({
                             ? 'Encaissé'
                             : pay.status === 'PARTIAL'
                               ? 'Partiel'
-                              : 'En attente'}
+                              : pay.status === 'REFUNDED'
+                                ? 'Remboursé'
+                                : 'En attente'}
                       </span>
                     </td>
                     <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                      {pay.status !== 'REMITTED' ? (
+                      {pay.status !== 'REMITTED' && pay.status !== 'REFUNDED' ? (
                         <button
                           type="button"
                           onClick={() => handleOpenCollect(pay)}
@@ -294,7 +399,9 @@ export function FinanceView({
                           Encaisser
                         </button>
                       ) : (
-                        <span className="text-xs text-slate-400">Verrouillé</span>
+                        <span className="text-xs text-slate-400">
+                          {pay.status === 'REFUNDED' ? 'Remboursé' : 'Verrouillé'}
+                        </span>
                       )}
                     </td>
                   </tr>
@@ -303,6 +410,15 @@ export function FinanceView({
             </table>
           </div>
         </div>
+      )}
+
+      {/* RAPPROCHEMENT RÉEL MOBILE MONEY / BANQUE */}
+      {subTab === 'RECONCILIATION' && (
+        <ReconciliationPanel
+          reconciliations={reconciliations}
+          onConfirmed={onRefresh}
+          notify={notify}
+        />
       )}
 
       {/* RÈGLEMENTS FOURNISSEURS */}
@@ -389,6 +505,57 @@ export function FinanceView({
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* REMBOURSEMENTS CLIENTS */}
+      {subTab === 'REFUNDS' && (
+        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          {refunds.length === 0 ? (
+            <p className="px-5 py-8 text-center text-xs text-slate-500">
+              Aucun remboursement enregistré.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500 font-medium">
+                    <th className="text-left px-5 py-3">Réf. / Commande</th>
+                    <th className="text-left px-4 py-3">Canal / Justificatif</th>
+                    <th className="text-left px-4 py-3">Motif</th>
+                    <th className="text-right px-4 py-3">Montant</th>
+                    <th className="text-right px-5 py-3">Date</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {refunds.map((rf) => {
+                    const sub = rf.subOrderId ? data.subOrders.find((s) => s.id === rf.subOrderId) : null;
+                    return (
+                      <tr key={rf.id}>
+                        <td className="px-5 py-3">
+                          <p className="font-mono font-semibold text-slate-900">{rf.reference}</p>
+                          <p className="text-xs font-mono text-slate-500">
+                            {rf.orderReference}
+                            {sub ? ` · ${sub.reference}` : rf.subOrderId ? ` · ${rf.subOrderId}` : ''}
+                          </p>
+                        </td>
+                      <td className="px-4 py-3 text-xs font-mono text-slate-700">
+                        {PAYMENT_METHOD_LABELS[rf.method]} · {rf.paymentReference}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-700">{rf.reason}</td>
+                      <td className="px-4 py-3 text-right font-mono font-tabular font-semibold text-red-700">
+                        − {formatXOF(rf.amountXof)}
+                      </td>
+                        <td className="px-5 py-3 text-right font-mono text-xs text-slate-500">
+                          {formatDateTime(rf.createdAt)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 
@@ -625,6 +792,153 @@ export function FinanceView({
             </button>
             <button type="submit" className="px-4 py-2 rounded-md bg-slate-900 text-white text-xs font-medium hover:bg-slate-800">
               Comptabiliser
+            </button>
+          </div>
+        </form>
+      </Modal>
+      {/* MODALE REMBOURSEMENT CLIENT */}
+      <Modal
+        open={refundOpen}
+        onClose={() => setRefundOpen(false)}
+        title="Enregistrer un remboursement client"
+        subtitle="Le remboursement est strictement plafonné au montant réellement encaissé et inscrit au grand livre."
+      >
+        <form onSubmit={handleSubmitRefund} className="space-y-4">
+          <label className="block text-xs font-medium text-slate-700">
+            Commande concernée *
+            <select
+              required
+              value={refundForm.orderId}
+              onChange={(e) => {
+                const picked = refundableOrders.find((x) => x.ord.id === e.target.value);
+                const orderSubs = data.subOrders.filter((s) => s.orderId === e.target.value);
+                const defaultSub =
+                  orderSubs.find((s) => ['RETURNED', 'DISPUTED'].includes(s.status)) || orderSubs[0];
+                const defaultAmt = defaultSub && picked
+                  ? Math.min(picked.maxRefundable, defaultSub.unitPublicPriceXof * defaultSub.quantity)
+                  : picked?.maxRefundable || 0;
+                setRefundForm({
+                  ...refundForm,
+                  orderId: e.target.value,
+                  subOrderId: defaultSub?.id || '',
+                  amountXof: defaultAmt > 0 ? defaultAmt : picked?.maxRefundable || 0,
+                  method: picked?.ord.paymentMethod || 'WAVE',
+                  markSubOrderRefunded: !!defaultSub && ['RETURNED', 'DISPUTED'].includes(defaultSub.status),
+                });
+              }}
+              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+            >
+              {refundableOrders.map(({ ord, maxRefundable }) => (
+                <option key={ord.id} value={ord.id}>
+                  {ord.reference} — {ord.customerName} (max {formatXOF(maxRefundable)})
+                </option>
+              ))}
+            </select>
+          </label>
+          {(() => {
+            const picked = refundableOrders.find((x) => x.ord.id === refundForm.orderId);
+            const orderSubs = data.subOrders.filter((s) => s.orderId === refundForm.orderId);
+            const selectedSub = orderSubs.find((s) => s.id === refundForm.subOrderId) || null;
+            return (
+              <>
+                <label className="block text-xs font-medium text-slate-700">
+                  Sous-commande / colis concerné
+                  <select
+                    value={refundForm.subOrderId}
+                    onChange={(e) => {
+                      const nextSub = orderSubs.find((s) => s.id === e.target.value) || null;
+                      const maxRef = picked?.maxRefundable || 0;
+                      const lineAmt = nextSub
+                        ? Math.min(maxRef, nextSub.unitPublicPriceXof * nextSub.quantity)
+                        : maxRef;
+                      setRefundForm({
+                        ...refundForm,
+                        subOrderId: e.target.value,
+                        amountXof: lineAmt > 0 ? lineAmt : maxRef,
+                        markSubOrderRefunded: !!nextSub && ['RETURNED', 'DISPUTED'].includes(nextSub.status),
+                      });
+                    }}
+                    className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="">Toute la commande (remboursement global)</option>
+                    {orderSubs.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.reference} — {s.quantity}× {s.productNameSnapshot} ({formatXOF(s.unitPublicPriceXof * s.quantity)}) [{s.status}]
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {selectedSub?.settlementId && (
+                  <div className="p-2.5 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-800">
+                    Attention : le fournisseur de cette sous-commande a déjà été réglé (<strong>{selectedSub.settlementId}</strong>). Pensez à régulariser ce montant.
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block text-xs font-medium text-slate-700">
+                    Montant (FCFA) *
+                    <input
+                      required
+                      type="number"
+                      min={1}
+                      max={picked?.maxRefundable || undefined}
+                      value={refundForm.amountXof}
+                      onChange={(e) => setRefundForm({ ...refundForm, amountXof: Number(e.target.value) })}
+                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+                    />
+                  </label>
+                  <label className="block text-xs font-medium text-slate-700">
+                    Canal de remboursement *
+                    <select
+                      value={refundForm.method}
+                      onChange={(e) => setRefundForm({ ...refundForm, method: e.target.value as PaymentMethod })}
+                      className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+                    >
+                      {Object.entries(PAYMENT_METHOD_LABELS).map(([k, label]) => (
+                        <option key={k} value={k}>{label}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </>
+            );
+          })()}
+          <label className="block text-xs font-medium text-slate-700">
+            Référence justificatif (Wave / OM / Reçu) *
+            <input
+              required
+              type="text"
+              value={refundForm.paymentReference}
+              onChange={(e) => setRefundForm({ ...refundForm, paymentReference: e.target.value })}
+              placeholder="Ex : WV-RFD-90421"
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+            />
+          </label>
+          <label className="block text-xs font-medium text-slate-700">
+            Motif du remboursement *
+            <input
+              required
+              type="text"
+              value={refundForm.reason}
+              onChange={(e) => setRefundForm({ ...refundForm, reason: e.target.value })}
+              placeholder="Ex : Article retourné intact sous délai"
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+            />
+          </label>
+          <label className="flex items-center gap-2 text-xs text-slate-700">
+            <input
+              type="checkbox"
+              checked={refundForm.markSubOrderRefunded}
+              onChange={(e) => setRefundForm({ ...refundForm, markSubOrderRefunded: e.target.checked })}
+              disabled={!refundForm.subOrderId}
+            />
+            Marquer la sous-commande associée comme « Remboursée »
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setRefundOpen(false)} className="px-4 py-2 rounded-md border border-slate-300 text-xs font-medium">
+              Annuler
+            </button>
+            <button type="submit" className="px-4 py-2 rounded-md bg-slate-900 text-white text-xs font-medium hover:bg-slate-800">
+              Valider le remboursement
             </button>
           </div>
         </form>

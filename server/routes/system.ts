@@ -15,13 +15,15 @@ import {
   refreshStaleOffers,
 } from '../engine.ts';
 import { pushAudit } from '../lib/audit.ts';
-import { requireAuth, requirePermission } from '../middleware/auth.ts';
+import { requireBackOfficeAuth, requirePermission } from '../middleware/auth.ts';
+import { getAppEnvironment, isProductionMode } from '../lib/env.ts';
 
 export const systemRouter = express.Router();
 
 systemRouter.get('/health', (_req, res) => {
   res.json({
     status: 'ok',
+    environment: getAppEnvironment(),
     currency: 'XOF',
     timezone: 'Africa/Abidjan',
     supabaseActive: isSupabaseActive(),
@@ -38,7 +40,16 @@ systemRouter.get('/supabase/status', requirePermission('settings', { useRealRole
 });
 
 systemRouter.get('/supabase/sql', requirePermission('settings', { useRealRoleOnly: true }), (req, res) => {
-  const file = req.query.file === '002' ? '002' : '001';
+  const file: '001' | '002' | '003' | '004' | '005' =
+    req.query.file === '005'
+      ? '005'
+      : req.query.file === '004'
+        ? '004'
+        : req.query.file === '003'
+          ? '003'
+          : req.query.file === '002'
+            ? '002'
+            : '001';
   const sql = getMigrationSql(file);
   res.json({ file, sql });
 });
@@ -53,7 +64,7 @@ systemRouter.post('/supabase/sync', requirePermission('settings', { useRealRoleO
   }
 });
 
-systemRouter.get('/bootstrap', requireAuth, (req, res) => {
+systemRouter.get('/bootstrap', requireBackOfficeAuth, (req, res) => {
   const state = loadState();
   const period = '30d';
   const enrichedSuppliers = state.suppliers.map((s) => ({
@@ -81,6 +92,9 @@ systemRouter.get('/bootstrap', requireAuth, (req, res) => {
 
   res.json({
     ...state,
+    refunds: state.refunds || [],
+    reconciliations: state.reconciliations || [],
+    environment: getAppEnvironment(),
     suppliers: enrichedSuppliers,
     offers: enrichedOffers,
     metrics: computeDashboardMetrics(period, state),
@@ -88,10 +102,12 @@ systemRouter.get('/bootstrap', requireAuth, (req, res) => {
   });
 });
 
-systemRouter.get('/dashboard', requireAuth, (req, res) => {
+systemRouter.get('/dashboard', requireBackOfficeAuth, (req, res) => {
   const period = String(req.query.period || '30d');
+  const start = req.query.start ? String(req.query.start) : undefined;
+  const end = req.query.end ? String(req.query.end) : undefined;
   const state = loadState();
-  res.json(computeDashboardMetrics(period, state));
+  res.json(computeDashboardMetrics(period, state, { start, end }));
 });
 
 systemRouter.post('/inventory/sweep-stale', requirePermission('inventory'), async (req, res) => {
@@ -115,7 +131,7 @@ systemRouter.post('/inventory/sweep-stale', requirePermission('inventory'), asyn
 });
 
 systemRouter.post('/demo/reset', requirePermission('settings', { useRealRoleOnly: true }), async (req, res) => {
-  if (process.env.NODE_ENV === 'production') {
+  if (isProductionMode()) {
     res.status(403).json({ error: 'Réinitialisation de démonstration désactivée en production.' });
     return;
   }

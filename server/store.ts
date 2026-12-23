@@ -7,6 +7,7 @@ import {
   syncStateToSupabase,
   type SupabaseHealthInfo,
 } from './supabase.ts';
+import { isProductionMode } from './lib/env.ts';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const DATA_FILE = path.join(DATA_DIR, 'store.json');
@@ -52,6 +53,68 @@ export function createSeedState(): DatabaseState {
         isActive: true,
         parentId: null,
         createdAt: daysAgo(45),
+      },
+    ],
+    brands: [
+      {
+        id: 'brd-voltedge',
+        name: 'VoltEdge',
+        slug: 'voltedge',
+        description: 'Accessoires de charge rapide et batteries externes certifiées.',
+        country: 'Chine / Import CI',
+        isActive: true,
+        createdAt: daysAgo(40),
+        updatedAt: daysAgo(40),
+      },
+      {
+        id: 'brd-soundwave',
+        name: 'SoundWave',
+        slug: 'soundwave',
+        description: 'Audio Bluetooth TWS et accessoires nomades.',
+        country: 'Chine / Import CI',
+        isActive: true,
+        createdAt: daysAgo(40),
+        updatedAt: daysAgo(40),
+      },
+      {
+        id: 'brd-atelier-urbain',
+        name: 'Atelier Urbain',
+        slug: 'atelier-urbain',
+        description: 'Chaussures et sneakers lifestyle sélectionnées.',
+        country: 'Import CI',
+        isActive: true,
+        createdAt: daysAgo(40),
+        updatedAt: daysAgo(40),
+      },
+      {
+        id: 'brd-maison-ivoire',
+        name: 'Maison Ivoire',
+        slug: 'maison-ivoire',
+        description: 'Maroquinerie et sacs cabas urbains.',
+        country: "Côte d'Ivoire",
+        isActive: true,
+        createdAt: daysAgo(40),
+        updatedAt: daysAgo(40),
+      },
+      {
+        id: 'brd-eclat-botanique',
+        name: 'Éclat Botanique',
+        slug: 'eclat-botanique',
+        description: 'Soins visage dermocosmétiques contrôlés.',
+        country: 'France / Distribué CI',
+        isActive: true,
+        createdAt: daysAgo(40),
+        updatedAt: daysAgo(40),
+      },
+      {
+        id: 'brd-savane-pure',
+        name: 'Savane Pure',
+        slug: 'savane-pure',
+        description: 'Cosmétiques naturels locaux à base de karité brut.',
+        country: "Côte d'Ivoire",
+        isActive: true,
+        createdAt: daysAgo(40),
+        updatedAt: daysAgo(40),
       },
     ],
     suppliers: [
@@ -1548,19 +1611,99 @@ export async function refreshSupabaseBridge(seedIfEmpty = false): Promise<Supaba
   };
 }
 
+function slugifyBrand(name: string): string {
+  return name
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+}
+
+function ensureCatalogDefaults(state: DatabaseState): DatabaseState {
+  if (!Array.isArray(state.brands)) {
+    state.brands = [];
+  }
+  if (!Array.isArray(state.refunds)) {
+    state.refunds = [];
+  }
+  if (!Array.isArray(state.reconciliations)) {
+    state.reconciliations = [];
+  }
+  const now = new Date().toISOString();
+  for (const prod of state.products) {
+    const brandName = (prod.brand || 'Générique').trim();
+    const slug = slugifyBrand(brandName) || 'generique';
+    let brand = state.brands.find((b) => b.id === prod.brandId || b.slug === slug);
+    if (!brand) {
+      brand = {
+        id: `brd-${slug}`,
+        name: brandName,
+        slug,
+        description: '',
+        country: '',
+        isActive: true,
+        createdAt: prod.createdAt || now,
+        updatedAt: now,
+      };
+      state.brands.push(brand);
+    }
+    prod.brandId = brand.id;
+    prod.brand = brand.name;
+    if (Array.isArray(prod.variants)) {
+      prod.variants = prod.variants.map((v) => ({
+        ...v,
+        barcode: v.barcode ?? '',
+        priceDeltaXof: typeof v.priceDeltaXof === 'number' ? v.priceDeltaXof : 0,
+        isActive: v.isActive ?? true,
+      }));
+    }
+  }
+  return state;
+}
+
+function createEmptyProductionState(): DatabaseState {
+  const seed = createSeedState();
+  return {
+    categories: seed.categories,
+    brands: [],
+    suppliers: [],
+    products: [],
+    offers: [],
+    inventoryEvents: [],
+    deliveryZones: seed.deliveryZones,
+    couriers: [],
+    orders: [],
+    subOrders: [],
+    payments: [],
+    settlements: [],
+    expenses: [],
+    refunds: [],
+    reconciliations: [],
+    ledger: [],
+    communications: [],
+    auditLogs: [],
+    settings: {
+      ...seed.settings,
+      activeDemoRole: 'SUPER_ADMIN',
+    },
+  };
+}
+
 export function loadState(): DatabaseState {
-  if (cachedState) return cachedState;
+  if (cachedState) return ensureCatalogDefaults(cachedState);
   ensureDir();
   if (fs.existsSync(DATA_FILE)) {
     try {
       const raw = fs.readFileSync(DATA_FILE, 'utf-8');
-      cachedState = JSON.parse(raw) as DatabaseState;
+      cachedState = ensureCatalogDefaults(JSON.parse(raw) as DatabaseState);
       return cachedState;
     } catch {
       // Fallback sécurisé vers un état initial sain si le fichier est corrompu
     }
   }
-  cachedState = createSeedState();
+  const initial = isProductionMode() ? createEmptyProductionState() : createSeedState();
+  cachedState = ensureCatalogDefaults(initial);
   saveStateSync(cachedState);
   return cachedState;
 }
